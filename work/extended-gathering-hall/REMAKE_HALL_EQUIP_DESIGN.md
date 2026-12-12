@@ -43,8 +43,9 @@ ne parle qu'à d'autres clients du remake ; son protocole peut s'écarter librem
 
 - Le sous-menu existe déjà (`09ADF650` → `09ADFB30` → validation `09AA1438`). Le remake appelle exactement la même
   logique que pour le coffre de la maison ; la condition `isHall` du menu principal disparaît.
-- Le rangement et la vente d'équipement sont bloqués par le même test (`09AE2C6C`, `09AE307C`). Ils ne touchent
-  pas aux modèles ; le remake peut les ouvrir aussi, ce qui donne au hall le même coffre qu'à la maison.
+- Le rangement et la vente d'équipement sont bloqués par le même test (`09AE2C6C`, `09AE307C`). Leur code ne
+  dépend de rien de propre au village (voir `HALL_BOX_FINDINGS.md`) : c'est un choix de conception. Le remake les
+  ouvre, ce qui donne au hall le même coffre qu'à la maison.
 - Le recalcul des statistiques et des talents reste celui de la maison.
 
 ### 3. Réseau : message « apparence mise à jour »
@@ -90,8 +91,6 @@ Règles :
 
 1. **Champs non identifiés du bloc d'apparence** (`+0x26`–`+0x3F`, `+0xA0`–`+0xC7`) : à relever en variant
    cheveux, peau et voix.
-2. **Rangement et vente d'équipement dans le hall.** Le jeu d'origine les refuse aussi ; la trace montre qu'ils ne
-   touchent pas aux modèles. Reste à décider si le remake les ouvre (proposé ci-dessus).
 
 ## Tests à prévoir dans le remake
 

@@ -74,6 +74,34 @@ Conséquences :
 - Le test de « Change Equipment » dans le menu principal (`09ADCD20`) est le seul qui garde le sous-menu
   `09ADF650` ; les deux autres verrous concernent le rangement et la vente d'équipement.
 
+### Pourquoi le rangement et la vente d'équipement sont bloqués
+
+Analyse statique de ce que font « Arrange → Equipment » et « Sell → Equipment » quand le test laisse passer
+(à la maison), complétée par le décompilé japonais (mhp2g-decomp `05bb6de`).
+
+- **Les données sont toujours là.** Le coffre d'équipement fait partie de la sauvegarde (`UserData.equipmentBox`,
+  1000 entrées de 12 octets, dans `GameSys` à `+0x4A0`), présente en mémoire au village comme au hall.
+- **Le code n'utilise rien de propre au village.** En suivant les appels sur trois niveaux, on ne trouve que :
+  - l'interface du coffre dans `lobby_task` (`09AEC4B0`, `09AE8438`, `09AE7E30`, `09AE7F08`, `09AE8718`,
+    `09AEA800`, `09AEA948`) ;
+  - le tri (`sort`, `0885C5DC`), la place libre (`ItemManager::boxTotalSpace`, `0885C3DC`) et le nombre de pages
+    du coffre (`08850E58`, lu dans les drapeaux d'événement) ;
+  - pour la vente : `EquipManager::sellPrice` (`0885DD38`), `EquipManager::usedSlots` (`0885E718`), le retrait
+    de l'entrée du coffre (`088507F4`) et l'ajout d'argent plafonné à 9 999 999 z (`0884FBA4`).
+
+  Aucun chargement de fichier, aucun modèle, aucun envoi réseau.
+- **La liste partagée tourne déjà dans le hall.** Arrange et Sell construisent la liste avec la même fonction
+  (`09AEC4B0`), qui reçoit `+0x37` (0 = objets, 1 = équipement) en paramètre. La version « objets » fonctionne
+  dans le hall (trace ci-dessus).
+
+Conclusion : **aucune raison technique** n'a été trouvée pour ces deux verrous. Ce sont des choix de conception,
+appliqués avec le même test `isHall` que Change Equipment : le petit coffre du hall (« Small Item Box ») ne donne
+accès qu'aux objets. Seul Change Equipment a une vraie contrainte technique (l'emplacement 1 et l'absence de mise à
+jour de l'apparence). L'intention exacte de Capcom n'est pas vérifiable.
+
+Limite : c'est une analyse statique ; le chemin équipement n'a pas été exécuté dans le hall, puisque cela
+demanderait de modifier la mémoire du jeu.
+
 ## Chemin natif au coffre de la maison (`isHall = 0`)
 
 Tracé le 12 décembre 2026, depuis un état sauvegardé pris dans la maison (slot 9, ceux de l'utilisateur
@@ -314,9 +342,7 @@ Exemple relu sur A, fiche de B : arme `0x22` (Golem Blade), armures `0x8C`, `0x9
 
 1. Identifier les champs restants du bloc d'apparence (`+0x26`–`+0x3F` : couleurs et divers ; `+0xA0`–`+0xC7`)
    en faisant varier la couleur des cheveux et de la peau.
-2. Comprendre pourquoi le rangement et la vente d'équipement sont aussi refusés dans le hall (accès au coffre
-   d'équipement, sauvegarde) : ils ne touchent pas aux modèles.
-3. La conception côté remake est dans `REMAKE_HALL_EQUIP_DESIGN.md`.
+2. La conception côté remake est dans `REMAKE_HALL_EQUIP_DESIGN.md`.
 
 ## Reproduire
 
