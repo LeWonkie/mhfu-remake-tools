@@ -391,6 +391,41 @@ Constats :
   refusées avec le même message. Une par une, elles entrent normalement. Le remake devra gérer des arrivées
   simultanées ; la cause (jeu ou serveur) n'est pas identifiée.
 
+## Emplacement de préparation : Change Equipment dans le hall en ligne (12 décembre 2026)
+
+Le changement d'équipement de la maison charge les nouvelles pièces dans l'emplacement de modèle 1, puis échange ces
+blocs avec ceux de l'emplacement 0 (`08867058`, qui ne copie que la mémoire principale, les numéros de fichier et les
+états ; la mémoire vidéo n'est pas touchée). On le fait passer par l'emplacement 4, inutilisé dans le village comme
+dans le hall.
+
+| Adresse (`lobby_task.ovl`) | Instruction d'origine | Rôle | Modifiée en |
+| --- | --- | --- | --- |
+| `09ADCD30` | `addiu v0, zero, 3` | Verrou du hall sur Change Equipment | 0x63 (aucune entrée) |
+| `09A7DC68`, `09A7DDEC` | `addiu a1, zero, 1` | `PlayerManager::unloadPlayerParts(slot)` | 4 |
+| `09A7DE64` | `addiu a1, zero, 1` | `PlayerManager::acquirePlayerModel(slot)` | 4 |
+| `09A7DF44`, `09A7DFB4` | `addiu a1, zero, 1` | `PlayerManager::releasePlayerWeapon(slot)` | 4 |
+| `09A7DFE8` | `addiu a1, zero, 1` | `ObjManager::acquirePlayerWeapon(slot)` | 4 |
+| `09A7E05C` | `addiu a2, zero, 1` | Copie de slot vers 0 (source) | 4 |
+| `09A7E0A0` | `addiu a1, zero, 1` | `PlayerManager::releasePlayer(slot)` | 4 |
+
+- La copie reçoit son mode (`a3`) dans le créneau de délai, depuis `a2` (`09A7E068`, `move a3, a2`) : il faut le
+  remettre à 1 (le mode qui n'échange que les pièces chargées des deux côtés).
+- L'emplacement 4 n'a pas de mémoire dans le village ni le hall : ses 8 entrées de la table d'`ObjManager` (`base` =
+  `*0x08A62C5C`, puis `+0x800A8` carte `{u8 load; u32 taille}`, `+0x80258` adresses, `+0x80318` tailles, `+0x803D8`
+  états, `+0x80408` numéros de fichier) reçoivent les tailles de l'emplacement 0 (0x29000 octets en tout) et un bloc à
+  part, à chaque fois que `lobby_task` prépare la mémoire des modèles (appel `09A6C7D4`, commun au village et au hall).
+- **Piège** : le chargeur de fichiers du jeu n'écrit pas sous `0x08800000`. Un bloc dans la mémoire « volatile »
+  (0x08400000–0x087FFFFF) reste vide, l'arme marquée chargée n'est pas reconnue par `bindPlayerWeapon` et le joueur
+  reste sans objet arme (`Player+0x1090` nul, plantage en `088D43F0`, avec PPSSPP comme avec le jeu natif). Le bloc
+  doit être en mémoire utilisateur.
+
+**Résultats**
+- PPSSPP, hall hors ligne (bloc emprunté à l'emplacement 3, libre seul) : Iron Devil → Golem Blade, sans plantage.
+- MHForever 0.16.0 natif, hall 24 en ligne avec 2 instances (`--hall-change-equipment`, bloc réservé au démarrage en
+  mémoire utilisateur) : même changement, sans plantage ; sur l'écran de l'instance qui change, l'autre chasseur
+  (emplacement 1) reste intact. Sur l'écran de l'autre, l'ancienne arme reste affichée (pas de message de mise à jour).
+- L'entrée reste affichée en gris (le hall utilise une autre liste de textes).
+
 ## Limites des outils
 
 - PPSSPP ne recompile que la **dernière** adresse de point d'arrêt ajoutée avant l'image suivante
