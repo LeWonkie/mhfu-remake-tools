@@ -194,6 +194,58 @@ Capcom. Pour le remake, les contraintes qui restent sont logiques et non matéri
   réservation de 4 emplacements par le hall ;
 - la transmission de l'apparence aux autres joueurs.
 
+## Transmission de l'apparence entre joueurs
+
+Observé le 12 décembre 2026 avec les quatre instances dans « Gathering Hall 01 », en lecture seule : B sort du
+hall, change d'arme à la maison (Iron Devil → Golem Blade), puis revient. Journalisation des envois de B et
+surveillance des écritures en mémoire sur A.
+
+### Transport
+
+- Tout passe par `sceNetAdhocPdpSend` / `PdpRecv` (datagrammes), via un seul point d'envoi (`088AAFFC`) et
+  un seul point de réception (`088AAF54`) dans l'EBOOT. Diffusion (`ff:ff:ff:ff:ff:ff`) sur le port `0x2710`.
+- En-tête de 24 octets : type, taille utile (16 bits), numéro de séquence, destinataire. Le jeu gère
+  lui-même la fiabilité : à l'arrivée, B renvoie le même message à chacun des trois autres tour à tour.
+- Hors arrivées, trois messages de 0x18, 0x4A et 0xBA octets circulent en continu (positions et état, non
+  étudiés).
+- À l'arrivée de B, de nouveaux messages apparaissent : 0x32A octets (16 fois), 0x46, 0x3B et 0xCE. Le
+  message de 0x32A contient le nom du chasseur et, à l'offset `0x38`, l'identifiant de l'arme (`0x37` →
+  `0x22` après le changement). Son format complet n'est pas décodé : le journal de PPSSPP coupe les lignes
+  après 580 octets.
+
+### Réception sur A
+
+1. Une table de gestionnaires construite au démarrage (`0x09A44B98` dans cet état) appelle `0889AF48`
+   selon le type du message.
+2. `0889AF48` → `0889C914` **ajoute un pair** : il recopie un bloc de `0xC8` octets dans la table des pairs
+   (pointeur `0x09A0B544`, table à `0x09997048` dans cet état, fiches à `+0x57C + i × 0xC8`, nombre à
+   `+0xEE3`). Le bloc est ajouté **seulement si son adresse MAC n'est pas déjà dans la table** et **s'il y a
+   moins de 4 pairs** (`0889C9A4` : `slti at, t1, 4`).
+3. Dans `lobby_task`, `09A6DDD0` retrouve le pair par son adresse MAC et met son arrivée en file
+   (`09A7C9B8`, état 1) avec ce bloc.
+4. `09A7D598` recopie le bloc dans la fiche joueur de `GameSys` (fiches de `0x8C` octets à `0x09999C60`), puis
+   `loadPlayerModel` et `makePlayer` (voir plus haut).
+
+Format du bloc d'un pair (`0xC8` octets), relu sur A :
+
+| Offset | Contenu |
+| --- | --- |
+| `+0x00` | Adresse MAC (6 octets) |
+| `+0x08` | Nom du chasseur, UTF-16 |
+| `+0x20` | Apparence : couleurs (5 × `ff ff ff 00` observés), puis divers |
+| `+0x40` | Équipement : 6 entrées de 12 octets `{u8 classe, u8 pièce, u16 identifiant, …}`. La pièce 5 est l'arme ; les pièces 0 à 4 sont les armures. |
+
+Exemple relu sur A, fiche de B : arme `0x22` (Golem Blade), armures `0x8C`, `0x93`, `0x91`, `0x8F`, `0x8D`.
+
+### Conséquences
+
+- L'apparence d'un joueur est envoyée **une seule fois, à son arrivée**, dans son bloc de pair. Il n'existe
+  aucun message de mise à jour : un bloc reçu pour une adresse MAC déjà connue est ignoré. Pour qu'un
+  changement d'équipement dans le hall soit vu des autres, le jeu d'origine devrait faire sortir puis revenir
+  le joueur ; le remake a besoin d'un message « apparence mise à jour ».
+- La table des pairs est limitée à **4** (`0889C9A4`), en plus des 4 emplacements de modèles : c'est une
+  deuxième limite logique pour accueillir plus de 4 chasseurs.
+
 ## Limites des outils
 
 - PPSSPP ne recompile que la **dernière** adresse de point d'arrêt ajoutée avant l'image suivante
@@ -205,11 +257,12 @@ Capcom. Pour le remake, les contraintes qui restent sont logiques et non matéri
 
 ## Prochaine étape proposée
 
-1. Trouver comment l'apparence d'un joueur est transmise aux autres (paquets ad hoc à l'arrivée d'un joueur
-   et après un changement d'équipement à la maison).
-2. Refaire la trace du coffre du hall avec le traceur corrigé.
-3. Pour le remake : décrire le comportement attendu d'un échange d'équipement dans le hall (emplacement de
-   préparation dédié, nombre d'emplacements non limité à 4), à partir du chemin natif documenté ici.
+1. Décoder entièrement le message de 0x32A octets (journaliser l'adresse du tampon puis le lire en mémoire,
+   au lieu de passer par le journal limité à 580 octets) et identifier le type de message traité par
+   `0889AF48`.
+2. Décrire, pour le remake, l'échange d'équipement dans le hall : emplacement de préparation dédié, message
+   « apparence mise à jour », tables de pairs et d'emplacements non limitées à 4.
+3. Refaire la trace du coffre du hall avec le traceur corrigé.
 
 ## Reproduire
 
