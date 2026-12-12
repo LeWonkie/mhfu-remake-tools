@@ -18,9 +18,12 @@ for arg in sys.argv[3:]:
 ws = websocket.create_connection(URL, timeout=1, max_size=None)
 def send(event, **p):
     ws.send(json.dumps({"event": event, **p}))
+# PPSSPP defers the JIT invalidation of a new breakpoint and only remembers the last address it was
+# given, so several adds within one frame leave all but the last one uncompiled: wait a few frames each.
 for a, n in targets.items():
     send("cpu.breakpoint.add", address=a, enabled=False, log=True,
          logFormat="TRACE %s ra={ra} a0={a0} a1={a1} a2={a2} a3={a3}" % n)
+    time.sleep(0.05)
 end = time.time() + seconds
 hits = {}
 with open(out, 'w') as f:
@@ -36,6 +39,7 @@ with open(out, 'w') as f:
             n = line.split()[0]; hits[n] = hits.get(n, 0) + 1
 for a in targets:
     send("cpu.breakpoint.remove", address=a)
+    time.sleep(0.05)
 time.sleep(0.3)
 ws.close()
 print("hits:", hits)
