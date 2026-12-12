@@ -444,6 +444,42 @@ dans le hall.
 - Non vérifié : messages « départ / arrivée » éventuels à l'écran, perte d'un message (pas de renvoi), plus de 2
   joueurs, autres versions que l'européenne.
 
+## Plus de 4 chasseurs : où le jeu bloque (12 décembre 2026)
+
+Banc d'essai : 5 instances MHForever 0.16.0 natives, serveur ad hoc local, hall 24 (4 instances dedans, la 5ᵉ avec
+`MHF_TRACE_ADHOC=1`).
+
+### Qui refuse le 5ᵉ chasseur
+
+- **Pas le serveur** : la 5ᵉ instance rejoint le groupe ad hoc (`MHP2Q023`, « connected »).
+- **Le jeu** : juste après, il lit la liste des joueurs présents (`sceNetAdhocctlGetPeerList`, stub `0x0890E4C0`, via
+  `088B0604`, qui remplit un tableau de MAC de 18 × 8 octets et un compteur à `0x09A1FE04`). En `088AE324`
+  (`sltiu v1, v1, 4`), s'il y a déjà 4 autres joueurs ou plus, il met l'erreur `0x8052` (« Unable to enter because the
+  room is full »), se déconnecte et quitte.
+- Ce test seul se lèverait avec un patch d'une instruction, mais tout ce qui suit est dimensionné pour 4.
+
+### Limites à 4 relevées
+
+| Structure | Limite | Pourquoi ça ne s'agrandit pas simplement |
+| --- | --- | --- |
+| Table des pairs (`*0x09A0B544`) | ajout refusé au-delà de 4 (`0889C9A4`) | 4 fiches de `0xC8` à `+0x57C`, suivies d'une autre table de 4 fiches à `+0x89C` (utilisée par `08898980`, `0889AC14` lit `+0xBBD`), puis le compteur à `+0xEE3`. Une 5ᵉ fiche écraserait la table suivante. Environ 35 fonctions lisent ce compteur ou ces tables. |
+| Emplacements de joueurs du lobby | 4 MAC à `lobby + 0x50 + 8 × k` | taille fixe dans l'objet du lobby |
+| Fiches `NetPlayerData` de `GameSys` | 4 | tableau fixe |
+| Emplacements de modèles | 6 dans les tables d'ObjManager | 5 chasseurs au plus avec l'emplacement de préparation ; au-delà, agrandir les tables de 48 entrées |
+| Mémoire vidéo des modèles dans le hall | 4 emplacements | contournable comme l'emplacement de préparation (mémoire utilisateur) |
+| Objets joueurs | probablement 4 | non vérifié |
+
+### Conséquence
+
+Dépasser 4 en modifiant le jeu d'origine demande de déplacer plusieurs structures et de corriger les décalages dans
+des dizaines de fonctions : plusieurs semaines, et 5 ou 6 chasseurs au plus sans agrandir les tables de modèles.
+
+Piste proposée pour MHForever : un **hall filtré**. La couche réseau de MHForever accepte N joueurs dans le même
+groupe, mais ne présente à chaque jeu que 3 autres chasseurs (liste des pairs et datagrammes filtrés). Le jeu ne voit
+jamais plus de 4 joueurs, donc ni le test « plein » ni les tables ne sont touchés ; les messages destinés à tous (chat,
+par exemple) passeraient par le canal `MHFX`. Limite : deux joueurs ne voient pas forcément les mêmes chasseurs.
+Non implémenté à ce stade.
+
 ## Limites des outils
 
 - PPSSPP ne recompile que la **dernière** adresse de point d'arrêt ajoutée avant l'image suivante
