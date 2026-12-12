@@ -10,7 +10,7 @@ logiques ; elles sont tirées des observations de `HALL_BOX_FINDINGS.md`.
 
 | Point | Comportement observé | Adresse (EU) |
 | --- | --- | --- |
-| Menu | L'entrée « changer d'équipement » du coffre est refusée dans le hall par un seul test. | `09ADCD20` |
+| Menu | Trois entrées du coffre sont refusées dans le hall, par le même test `isHall` : Change Equipment, Arrange → Equipment, Sell → Equipment. Le coffre d'équipement entier est donc inaccessible. | `09ADCD20`, `09AE2C6C`, `09AE307C` |
 | Échange local | Les nouvelles pièces sont chargées dans l'emplacement de modèle **1**, fixé dans le code, puis rattachées au joueur 0. | `09A7D900` |
 | Hall en ligne | L'emplacement 1 contient le premier autre chasseur. | — |
 | Apparence envoyée | Un bloc de `0xC8` octets (message `0xCE`), **une seule fois, à l'arrivée**. | `0889AF48` → `0889C914` |
@@ -42,7 +42,9 @@ ne parle qu'à d'autres clients du remake ; son protocole peut s'écarter librem
 ### 2. Règles : réutiliser le chemin de la maison
 
 - Le sous-menu existe déjà (`09ADF650` → `09ADFB30` → validation `09AA1438`). Le remake appelle exactement la même
-  logique que pour le coffre de la maison ; seule la condition `isHall` du menu disparaît.
+  logique que pour le coffre de la maison ; la condition `isHall` du menu principal disparaît.
+- Le rangement et la vente d'équipement sont bloqués par le même test (`09AE2C6C`, `09AE307C`). Ils ne touchent
+  pas aux modèles ; le remake peut les ouvrir aussi, ce qui donne au hall le même coffre qu'à la maison.
 - Le recalcul des statistiques et des talents reste celui de la maison.
 
 ### 3. Réseau : message « apparence mise à jour »
@@ -88,8 +90,8 @@ Règles :
 
 1. **Champs non identifiés du bloc d'apparence** (`+0x26`–`+0x3F`, `+0xA0`–`+0xC7`) : à relever en variant
    cheveux, peau et voix.
-2. **Raison du blocage d'origine.** L'emplacement 1 et l'absence de mise à jour suffisent à l'expliquer ; il reste
-   à vérifier qu'aucun autre sous-menu du coffre du hall ne dépend du même emplacement.
+2. **Rangement et vente d'équipement dans le hall.** Le jeu d'origine les refuse aussi ; la trace montre qu'ils ne
+   touchent pas aux modèles. Reste à décider si le remake les ouvre (proposé ci-dessus).
 
 ## Tests à prévoir dans le remake
 

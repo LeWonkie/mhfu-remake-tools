@@ -13,8 +13,8 @@ Ce document ne contient que des adresses et des observations, aucun code ni donn
   `PlayerManager::player_mk` : première confirmation en jeu de la cartographie statique
   (`EU_EQUIPMENT_MAP.md`). Le `Player*` local vaut `0x090B3440` dans cet état.
 - ~~Ouvrir le coffre et parcourir son menu n'appelle aucune des fonctions EquipManager, PlayerManager ou
-  ObjManager tracées.~~ Constat **non fiable**, retiré : le traceur de l'époque ne posait réellement que le
-  dernier point d'arrêt de sa liste (voir « Limites des outils » plus bas). À refaire.
+  ObjManager tracées.~~ Ancien constat non fiable (traceur défectueux), refait plus bas : voir « Trace du coffre
+  du hall en ligne ».
 
 ## Le verrou
 
@@ -44,6 +44,35 @@ curseur du menu principal, `+0x37` curseur de sous-menu, `+0x38` état (0 menu p
   autres sous-menus quand `isHall` vaut 1. Le verrou existe peut-être justement pour ces raisons.
 - Les autres sous-menus lisent aussi `isHall` (`09AE2C6C`, `09AE307C`, `09AE6A78`) : leur comportement en hall
   diffère et doit être compris avant toute modification.
+
+## Trace du coffre du hall en ligne (traceur corrigé)
+
+Refaite le 12 décembre 2026 sur A, dans « Gathering Hall 01 » avec 4 chasseurs, devant le petit coffre (à droite
+du bureau, près de la sortie). 25 points d'arrêt en journalisation seule, tous vérifiés comme posés, relevés dans
+le journal complet de PPSSPP. Chaque entrée du menu a été ouverte puis refermée, sans rien déposer, retirer ni
+vendre.
+
+| Entrée | Résultat en jeu | Appels relevés |
+| --- | --- | --- |
+| Put In / Take Out / Combine | Le sous-menu s'ouvre normalement. | Leur fonction de saisie seulement (`09ADD070`, `09ADD8B8`, `09ADEB30`). |
+| Change Equipment | Refusé (son d'erreur). | Verrou `09ADCD20` ; `09ADF650` n'est jamais appelé. |
+| Arrange Items | Sous-choix « Item » / « Equipment » ; **Equipment grisé**, et sa validation est refusée. | `09AE2C00` ; à la validation, lecture de `isHall` en `09AE2C6C` puis son d'erreur (appel en `09AE2CCC`). |
+| Sell Item | Même chose : **Equipment grisé** et refusé. | `09AE2FF0` ; lecture de `isHall` en `09AE307C` puis son d'erreur (appel en `09AE30C8`, id `0x15`). |
+
+Aucune des fonctions de modèle, de joueur ou d'équipement n'a été appelée pendant toute la session :
+`isEquippable`, `releasePlayerModel`, `bindPlayerModels`, `bindPlayerWeapon`, `clearModel`, `clearWeapon`,
+`releasePlayer`, `makePlayer`, `deletePlayer`, `loadPlayerModel`, `requestLoadWeaponMotion`, ni la file `09A7D290`,
+ni l'échange `09A7D900`.
+
+Conséquences :
+
+- Le coffre du hall a **trois verrous**, tous sur le même test `isHall` : Change Equipment, Arrange → Equipment,
+  Sell → Equipment. Autrement dit, **le coffre d'équipement entier est inaccessible dans le hall**, pas seulement le
+  changement d'équipement.
+- Les sous-menus autorisés ne touchent ni aux modèles ni à l'emplacement 1 : seul le changement d'équipement
+  (`09A7D900`) entre en conflit avec un autre chasseur.
+- Le test de « Change Equipment » dans le menu principal (`09ADCD20`) est le seul qui garde le sous-menu
+  `09ADF650` ; les deux autres verrous concernent le rangement et la vente d'équipement.
 
 ## Chemin natif au coffre de la maison (`isHall = 0`)
 
@@ -283,9 +312,10 @@ Exemple relu sur A, fiche de B : arme `0x22` (Golem Blade), armures `0x8C`, `0x9
 
 ## Prochaine étape proposée
 
-1. Refaire la trace du coffre du hall avec le traceur corrigé.
-2. Identifier les champs restants du bloc d'apparence (`+0x26`–`+0x3F` : couleurs et divers ; `+0xA0`–`+0xC7`)
+1. Identifier les champs restants du bloc d'apparence (`+0x26`–`+0x3F` : couleurs et divers ; `+0xA0`–`+0xC7`)
    en faisant varier la couleur des cheveux et de la peau.
+2. Comprendre pourquoi le rangement et la vente d'équipement sont aussi refusés dans le hall (accès au coffre
+   d'équipement, sauvegarde) : ils ne touchent pas aux modèles.
 3. La conception côté remake est dans `REMAKE_HALL_EQUIP_DESIGN.md`.
 
 ## Reproduire
