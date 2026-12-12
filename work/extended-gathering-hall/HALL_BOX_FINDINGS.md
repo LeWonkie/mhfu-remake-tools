@@ -424,7 +424,7 @@ dans le hall.
 - MHForever 0.16.0 natif, hall 24 en ligne avec 2 instances (`--hall-change-equipment`, bloc réservé au démarrage en
   mémoire utilisateur) : même changement, sans plantage ; sur l'écran de l'instance qui change, l'autre chasseur
   (emplacement 1) reste intact. Sur l'écran de l'autre, l'ancienne arme reste affichée (pas de message de mise à jour).
-- L'entrée reste affichée en gris (le hall utilise une autre liste de textes).
+- ~~L'entrée reste affichée en gris~~ : corrigé, voir « Texte de Change Equipment en blanc » plus bas.
 
 ### Pièces d'armure et apparence vue par les autres (12 décembre 2026)
 
@@ -443,6 +443,19 @@ dans le hall.
   il continue de se déplacer normalement.
 - Non vérifié : messages « départ / arrivée » éventuels à l'écran, perte d'un message (pas de renvoi), plus de 2
   joueurs, autres versions que l'européenne.
+
+### Texte de Change Equipment en blanc, et tests Windows (12 décembre 2026)
+
+- **Le gris venait du texte lui-même.** Dans le hall, le menu du coffre lit sa propre liste d'identifiants de textes
+  (u16 × 6 à `09B05068`, posée par `09AE65F0` quand `isHall`) au lieu de celle du village (`09B05058`). Son entrée 3,
+  Change Equipment, vaut `0x12F`, un texte gris ; celle du village vaut `0x129`, en blanc.
+- **Correction dans MHForever** : à la mise en place du lobby, avec `--hall-change-equipment`, l'identifiant de l'entrée
+  3 du village est recopié dans la liste du hall (lu en mémoire, aucune valeur figée). Testé dans le hall 24 en ligne :
+  l'entrée est blanche et ouvre toujours le sous-menu. Les entrées « Equipment » d'Arrange Items et Sell Item restent
+  grises et refusées.
+- **Tests sous Windows** (faits par l'utilisateur, MHForever 0.16.0 compilé sous Windows avec les modifications) :
+  changement d'arme et d'armure au petit coffre d'un hall en ligne sur un serveur privé socom.cc, avec d'autres joueurs
+  sur la même version. Le changement fonctionne et il est vu par les autres joueurs.
 
 ## Plus de 4 chasseurs : où le jeu bloque (12 décembre 2026)
 
