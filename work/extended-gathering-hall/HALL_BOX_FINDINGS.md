@@ -426,6 +426,24 @@ dans le hall.
   (emplacement 1) reste intact. Sur l'écran de l'autre, l'ancienne arme reste affichée (pas de message de mise à jour).
 - L'entrée reste affichée en gris (le hall utilise une autre liste de textes).
 
+### Pièces d'armure et apparence vue par les autres (12 décembre 2026)
+
+- **Armure** : Kut-Ku Helm S → Malumofu Hood au petit coffre du hall 24 en ligne (2 instances natives). Le casque
+  (pièce 2, fichier `0x08FE`) passe par l'emplacement 4, sans plantage ; l'autre chasseur reste intact.
+- **Apparence chez les autres** : nouveau message entre programmes MHForever (signature `MHFX`, type `E`, version 1),
+  envoyé après l'échange sur le socket de datagrammes du jeu, avec les 6 entrées d'équipement de `GameSys` (`+0x4C0`,
+  12 octets chacune, arme en premier). Le jeu ne le voit jamais : le programme qui le reçoit
+  1. recopie les entrées dans la fiche du pair (table `*0x09A0B544`, fiches à `+0x57C`, équipement à `+0x40`,
+     associées par numéro de pièce) ;
+  2. à l'image suivante, depuis la fonction du lobby `09A6DDD0` (objet du lobby en `a0`, MAC de chaque emplacement à
+     `+0x50 + emplacement × 8`), fait mettre en file par le jeu un départ (`09A7CB38(file, emplacement)`) puis une
+     arrivée (`09A7C9B8(file, emplacement, fiche + 0x20)`, file `*0x09B23690`). Le départ voit l'arrivée en attente
+     et garde l'emplacement actif ; l'arrivée recharge le modèle depuis la fiche mise à jour.
+- Résultat : l'autre instance voit la Golem Blade puis le Malumofu Hood sur le chasseur qui a changé, sans plantage ;
+  il continue de se déplacer normalement.
+- Non vérifié : messages « départ / arrivée » éventuels à l'écran, perte d'un message (pas de renvoi), plus de 2
+  joueurs, autres versions que l'européenne.
+
 ## Limites des outils
 
 - PPSSPP ne recompile que la **dernière** adresse de point d'arrêt ajoutée avant l'image suivante
