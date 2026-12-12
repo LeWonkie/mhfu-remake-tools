@@ -121,6 +121,36 @@ Restent ouverts :
 - Ne pas copier un état sauvegardé d'une instance vers l'autre pour aller en ligne : démarrer la partie
   normalement sur B.
 
+## Comptage des emplacements de modèles (4 instances)
+
+Test du 12 décembre 2026 : quatre instances PPSSPP (A, B, C, D) dans « Gathering Hall 01 », les quatre listes de
+joueurs affichent quatre chasseurs. Trace en lecture seule sur A pendant l'arrivée de C puis de D.
+
+| Chasseur | Emplacement de modèle sur A | `Player*` sur A |
+| --- | --- | --- |
+| A (local) | 0 | `0x090B3440` |
+| B | 1 | `0x090D9830` |
+| C | 2 | `0x090E3D90` |
+| D | 3 | `0x090EE2F0` |
+
+Les `Player` sont espacés de `0xA560` octets et alloués dans la zone mémoire d'`ObjManager` (`0x090B3400`,
+pointeur global `0x08A62C5C`).
+
+Ce que le code prévoit :
+
+- `PlayerSlotId::COUNT = 6` dans le décompilé (constantes `PL_ID_CAT = 1`, `PL_TRAINER_ID = 5`). `ObjManager`
+  range les modèles à l'indice `joueur × 8 + pièce` (`08866E30`–`08866E40`) dans une table de 48 entrées,
+  soit 6 emplacements × 8.
+- La mémoire vidéo d'un emplacement fait `0x1A800` octets (`getPlayerFixVram`). Le hall n'en réserve que
+  `0x6A000` (`lobby_task` `09A6C7B4`–`09A6C7C4` : `reserveFixMemory(0xA6000, 0x6A000)`), soit **exactement 4
+  emplacements**. Valeurs relues en mémoire sur A : `fixResourceSize = 0xA6000`, `fixVramSize = 0x6A000`.
+
+**Conclusion :** avec 4 chasseurs, les 4 emplacements réservés par le hall sont occupés ; les emplacements 4 et 5
+existent dans les tables mais n'ont pas de mémoire vidéo réservée dans le hall. Il n'existe donc aucun
+emplacement de préparation libre pour un changement d'équipement à 4, et accueillir plus de 4 chasseurs
+demanderait d'agrandir cette réservation (la mémoire vidéo de la PSP fait 2 Mo) ou de changer la façon dont
+les modèles sont chargés. Les deux objectifs du projet butent sur la même limite.
+
 ## Limites des outils
 
 - PPSSPP ne recompile que la **dernière** adresse de point d'arrêt ajoutée avant l'image suivante
@@ -132,8 +162,8 @@ Restent ouverts :
 
 ## Prochaine étape proposée
 
-1. Compter les emplacements de modèles d'`ObjManager` et vérifier lesquels restent libres avec 2, 3 et 4
-   chasseurs dans le hall.
+1. Mesurer la mémoire vidéo réellement libre dans le hall (ce qui reste après les décors, l'interface et les 4
+   emplacements) pour savoir si un 5ᵉ emplacement de `0x1A800` octets peut tenir.
 2. Trouver comment l'apparence d'un joueur est transmise aux autres (paquets ad hoc à l'arrivée d'un joueur).
 3. Refaire la trace du coffre du hall avec le traceur corrigé.
 4. Ensuite seulement, dans le hall hors ligne et depuis un état sauvegardé jetable, essayer d'ouvrir
