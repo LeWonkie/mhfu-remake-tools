@@ -151,6 +151,49 @@ emplacement de préparation libre pour un changement d'équipement à 4, et accu
 demanderait d'agrandir cette réservation (la mémoire vidéo de la PSP fait 2 Mo) ou de changer la façon dont
 les modèles sont chargés. Les deux objectifs du projet butent sur la même limite.
 
+## Mémoire vidéo libre dans le hall (4 chasseurs)
+
+Mesure du 12 décembre 2026 sur l'instance A, hall en ligne avec 4 chasseurs, en lecture seule : capture GPU
+d'une image complète (`gpu.record.dump` de PPSSPP), deux lectures de la VRAM (`0x04000000`, 2 Mo) à
+quelques secondes d'intervalle, et les champs d'`ObjManager`.
+
+Carte de la VRAM (décalages depuis `0x04000000`) :
+
+| Plage | Taille | Contenu | Source |
+| --- | --- | --- | --- |
+| `000000`–`044000` | 272 Ko | Tampon d'écran 1 (512 × 272, 16 bits) | `FBP`/`FBW` de la capture, espacement des tampons |
+| `044000`–`088000` | 272 Ko | Tampon d'écran 2 | idem |
+| `088000`–`0CC000` | 272 Ko | Tampon de profondeur | `ZBP`/`ZBW` |
+| `0CC000`–`0D4000` | 32 Ko | Une texture 256 × 256 en 4 bits (lue à chaque image) | capture |
+| `0D4000`–`0E4000` | **64 Ko** | **Vide** (à zéro dès `0D0C00`, mais la fin de la texture précédente est comptée comme occupée) | lecture VRAM |
+| `0E4000`–`14E000` | 424 Ko | 4 emplacements de modèles de `0x1A800` : listes d'affichage, sommets et indices des chasseurs, appelés depuis la VRAM | `ObjManager` (`fixVramPtr = 0x040E4000`, `fixVramSize = 0x6A000`) |
+| `14E000`–`1EA000` | 624 Ko | Autres modèles en VRAM (PNJ et décor du hall), lus en partie selon la caméra | capture, lecture VRAM |
+| `1E9B00`–`1F8000` | **57 Ko** | **Vide** | lecture VRAM |
+| `1F8000`–`1F9000` | 4 Ko | Palette (CLUT) | capture |
+| `1F9000`–`200000` | **28 Ko** | **Vide** | lecture VRAM |
+
+Toutes les autres textures du hall sont lues en mémoire principale, pas en VRAM.
+
+**Résultat :** environ **149 Ko** de VRAM restent libres, mais en trois morceaux (64, 57 et 28 Ko). Un
+emplacement de modèle réservé par le jeu fait `0x1A800` octets (106 Ko) d'un seul tenant : **un 5ᵉ
+emplacement ne tient pas** dans la VRAM actuelle du hall. Avec l'équipement testé, un emplacement n'utilise
+qu'environ `0x14F00` octets (84 Ko) ; la marge dépend de l'équipement porté.
+
+Limites :
+- Les quatre chasseurs portent le même équipement (même sauvegarde) ; la place occupée par emplacement
+  change avec l'armure et l'arme.
+- La plage `18F000`–`1C7000` contient des données que la caméra n'a pas fait lire pendant l'image capturée ;
+  elle est comptée comme occupée.
+- Les plages vides le sont dans cet état ; une autre zone du hall ou un autre moment pourrait les utiliser.
+
+**Portée pour le projet :** le remake est natif (Windows, Linux, Android) et n'est pas tenu par les 2 Mo de
+VRAM de la PSP. Cette mesure décrit seulement la limite du jeu d'origine, ce qui explique les choix de
+Capcom. Pour le remake, les contraintes qui restent sont logiques et non matérielles :
+- l'emplacement de préparation codé en dur à 1 dans l'échange d'équipement (`09A7D900`) ;
+- les tables de modèles à 6 emplacements (`PlayerSlotId::COUNT`, 48 entrées dans `ObjManager`) et la
+  réservation de 4 emplacements par le hall ;
+- la transmission de l'apparence aux autres joueurs.
+
 ## Limites des outils
 
 - PPSSPP ne recompile que la **dernière** adresse de point d'arrêt ajoutée avant l'image suivante
@@ -162,12 +205,11 @@ les modèles sont chargés. Les deux objectifs du projet butent sur la même lim
 
 ## Prochaine étape proposée
 
-1. Mesurer la mémoire vidéo réellement libre dans le hall (ce qui reste après les décors, l'interface et les 4
-   emplacements) pour savoir si un 5ᵉ emplacement de `0x1A800` octets peut tenir.
-2. Trouver comment l'apparence d'un joueur est transmise aux autres (paquets ad hoc à l'arrivée d'un joueur).
-3. Refaire la trace du coffre du hall avec le traceur corrigé.
-4. Ensuite seulement, dans le hall hors ligne et depuis un état sauvegardé jetable, essayer d'ouvrir
-   `09ADF650` et observer ce qui casse.
+1. Trouver comment l'apparence d'un joueur est transmise aux autres (paquets ad hoc à l'arrivée d'un joueur
+   et après un changement d'équipement à la maison).
+2. Refaire la trace du coffre du hall avec le traceur corrigé.
+3. Pour le remake : décrire le comportement attendu d'un échange d'équipement dans le hall (emplacement de
+   préparation dédié, nombre d'emplacements non limité à 4), à partir du chemin natif documenté ici.
 
 ## Reproduire
 
