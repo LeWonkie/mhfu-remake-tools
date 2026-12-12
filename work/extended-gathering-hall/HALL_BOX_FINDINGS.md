@@ -367,6 +367,30 @@ Exemple relu sur A, fiche de B : arme `0x22` (Golem Blade), armures `0x8C`, `0x9
 - La table des pairs est limitée à **4** (`0889C9A4`), en plus des 4 emplacements de modèles : c'est une
   deuxième limite logique pour accueillir plus de 4 chasseurs.
 
+## Banc d'essai avec le jeu natif MHForever 0.16.0 (5 instances)
+
+Mis en place le 12 décembre 2026, à la place de PPSSPP, sur la même machine (16 cœurs, sans écran).
+
+- **Serveur.** `aemu_postoffice` de Kethen (commit `51e8409`, celui dont MHForever intègre le client), compilé avec
+  `g++` et lancé en local : `adhocctl` sur TCP 27312, relais sur 27313. Attention : avec `"ip_addr": "127.0.0.1"`, le
+  serveur écoute sur **toutes** les interfaces (l'adresse n'est pas reconnue comme IPv6 et le code ne le détecte pas) ;
+  `"::ffff:127.0.0.1"` le limite bien à la machine.
+- **Instances.** Le programme `mhfu` de la version 0.16.0 est lancé directement (sans le launcher, donc sans le
+  service d'amis), chacune sur son propre écran virtuel Xvfb, avec `--adhoc-server 127.0.0.1`, une adresse MAC
+  propre (`--adhoc-mac 02:00:00:00:00:0N`), l'échelle ×1 et une copie de la même sauvegarde européenne (celle de
+  PPSSPP se charge telle quelle).
+- **Consommation dans le hall** (rendu logiciel Mesa sur Xvfb) : chaque instance tient 30 images/s avec environ
+  1,7 cœur et 340 Mo. Le dessin prend environ 68 % de chaque image : il reste peu de marge à 30 images/s.
+  Cinq instances : environ 8 cœurs et 1,7 Go.
+
+Constats :
+
+- Quatre instances natives se retrouvent dans « Gathering Hall 01 ». La 5ᵉ reçoit « Unable to enter because the room
+  is full. » : la limite à 4 du jeu d'origine s'applique aussi au jeu natif.
+- Trois instances qui demandent le même hall **au même moment**, alors qu'il ne contient que 2 chasseurs, sont toutes
+  refusées avec le même message. Une par une, elles entrent normalement. Le remake devra gérer des arrivées
+  simultanées ; la cause (jeu ou serveur) n'est pas identifiée.
+
 ## Limites des outils
 
 - PPSSPP ne recompile que la **dernière** adresse de point d'arrêt ajoutée avant l'image suivante
