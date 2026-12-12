@@ -204,14 +204,40 @@ surveillance des écritures en mémoire sur A.
 
 - Tout passe par `sceNetAdhocPdpSend` / `PdpRecv` (datagrammes), via un seul point d'envoi (`088AAFFC`) et
   un seul point de réception (`088AAF54`) dans l'EBOOT. Diffusion (`ff:ff:ff:ff:ff:ff`) sur le port `0x2710`.
-- En-tête de 24 octets : type, taille utile (16 bits), numéro de séquence, destinataire. Le jeu gère
-  lui-même la fiabilité : à l'arrivée, B renvoie le même message à chacun des trois autres tour à tour.
 - Hors arrivées, trois messages de 0x18, 0x4A et 0xBA octets circulent en continu (positions et état, non
   étudiés).
-- À l'arrivée de B, de nouveaux messages apparaissent : 0x32A octets (16 fois), 0x46, 0x3B et 0xCE. Le
-  message de 0x32A contient le nom du chasseur et, à l'offset `0x38`, l'identifiant de l'arme (`0x37` →
-  `0x22` après le changement). Son format complet n'est pas décodé : le journal de PPSSPP coupe les lignes
-  après 580 octets.
+- Les gestionnaires de messages sont enregistrés par `088B0C3C(type, fonction)` (appels à `08899A0C`–`08899B4C`,
+  types 1 à 20). Le type 5 est `0889AF48`, l'ajout d'un pair décrit plus bas.
+
+### Format des messages d'arrivée
+
+Paquets complets relevés dans la mémoire de B au moment de l'envoi (B mis en pause sur `sceNetAdhocPdpSend`
+le temps de lire le tampon `0x09A1DC64`, puis relancé). Le journal coupait les lignes à 580 octets ; cette
+méthode ne coupe rien.
+
+En-tête commun (24 octets, entiers en gros-boutiste) :
+
+| Offset | Contenu |
+| --- | --- |
+| `+0x00` | `u32`, 0 ou 1 (non identifié) |
+| `+0x04` | `u8` version (`01` ou `02`), `u8 0x10` |
+| `+0x06` | `u8` famille (`0x62`, `0x64`), `u8` sous-type |
+| `+0x08` | `u16` taille utile |
+| `+0x0A` | `u16` numéro de séquence |
+| `+0x0E` | Adresse MAC du destinataire (`ff…` pour tous) |
+| `+0x14` | 4 octets non identifiés |
+
+Messages émis par B à son arrivée :
+
+| Taille | Famille / sous-type | Envoi | Contenu |
+| --- | --- | --- | --- |
+| `0xCE` | `62 / 01` | 2 fois, à tous | **Bloc d'apparence.** Charge utile `+0x02` = nom (`0x12` octets) → bloc de pair `+0x08` ; charge utile `+0x16` (`0x9F` octets : couleurs, équipement…) → bloc de pair `+0x20`. Vérifié octet par octet contre le tampon de réception de A (`0x09A28AD0`) et la fiche de B dans sa table des pairs. L'adresse MAC du bloc vient de l'expéditeur. |
+| `0x46` | `64 / 04` | 1 par autre joueur, répété | Nom de l'expéditeur, MAC du destinataire, somme de contrôle sur 16 bits. Prise de contact, sans apparence. |
+| `0x32A` | `64 / 02` | 1 par autre joueur, répété | Nom, un identifiant de 8 octets (aussi présent dans le bloc d'apparence), le nom une 2ᵉ fois, une liste de `u16` {type d'arme, arme, 5 armures, puis 2 valeurs}, un texte libre (« We hope you enjoy your  stay! »), puis des compteurs. Probablement la carte de guilde ; elle contient l'équipement mais n'est pas lue par le chemin qui charge le modèle. |
+| `0x3B` | non relevé | 3 fois | Non décodé. |
+
+Le bloc d'apparence ne part qu'au moment de l'arrivée : aucun `0xCE` n'est émis tant que le joueur reste dans le
+hall.
 
 ### Réception sur A
 
@@ -257,12 +283,10 @@ Exemple relu sur A, fiche de B : arme `0x22` (Golem Blade), armures `0x8C`, `0x9
 
 ## Prochaine étape proposée
 
-1. Décoder entièrement le message de 0x32A octets (journaliser l'adresse du tampon puis le lire en mémoire,
-   au lieu de passer par le journal limité à 580 octets) et identifier le type de message traité par
-   `0889AF48`.
-2. Décrire, pour le remake, l'échange d'équipement dans le hall : emplacement de préparation dédié, message
-   « apparence mise à jour », tables de pairs et d'emplacements non limitées à 4.
-3. Refaire la trace du coffre du hall avec le traceur corrigé.
+1. Refaire la trace du coffre du hall avec le traceur corrigé.
+2. Identifier les champs restants du bloc d'apparence (`+0x26`–`+0x3F` : couleurs et divers ; `+0xA0`–`+0xC7`)
+   en faisant varier la couleur des cheveux et de la peau.
+3. La conception côté remake est dans `REMAKE_HALL_EQUIP_DESIGN.md`.
 
 ## Reproduire
 

@@ -1,0 +1,100 @@
+# Changement d'équipement dans le hall : conception pour le remake
+
+Statut : proposition, 12 décembre 2026. Rien n'est implémenté.
+
+Le remake est natif (Windows, Linux, Android). Les limites matérielles de la PSP (2 Mo de VRAM, 4 emplacements
+de modèles réservés) n'expliquent que le comportement du jeu d'origine. Les contraintes qui restent sont
+logiques ; elles sont tirées des observations de `HALL_BOX_FINDINGS.md`.
+
+## Ce que fait le jeu d'origine
+
+| Point | Comportement observé | Adresse (EU) |
+| --- | --- | --- |
+| Menu | L'entrée « changer d'équipement » du coffre est refusée dans le hall par un seul test. | `09ADCD20` |
+| Échange local | Les nouvelles pièces sont chargées dans l'emplacement de modèle **1**, fixé dans le code, puis rattachées au joueur 0. | `09A7D900` |
+| Hall en ligne | L'emplacement 1 contient le premier autre chasseur. | — |
+| Apparence envoyée | Un bloc de `0xC8` octets (message `0xCE`), **une seule fois, à l'arrivée**. | `0889AF48` → `0889C914` |
+| Mise à jour | Inexistante : un bloc reçu pour une adresse MAC déjà connue est ignoré. | `0889C914` |
+| Capacité | Table des pairs limitée à 4, 4 emplacements de modèles, file d'arrivées de 8 entrées. | `0889C9A4`, `09A6C7C0`, `0x09B23268` |
+
+## Exigences
+
+1. Changer d'équipement au coffre du hall avec les **mêmes règles** qu'à la maison : validation de chaque pièce,
+   recalcul des statistiques et des talents, couleurs, sets sauvegardés.
+2. Les autres joueurs voient la nouvelle apparence **sans que le joueur quitte le hall**.
+3. Aucune limite à 4 dans ce chemin : ni emplacement de préparation partagé, ni table de taille fixe.
+4. Un joueur qui arrive après un changement reçoit l'apparence à jour.
+
+## Conception
+
+### 1. Modèle du joueur local : double tampon par joueur
+
+- Chaque chasseur possède son propre modèle actif et, pendant un changement, un modèle « en préparation » qui
+  n'appartient qu'à lui. Plus d'emplacement de préparation partagé : c'est ce qui casse le jeu d'origine.
+- Le chargement se fait hors de la boucle d'image. Quand il est prêt, l'échange est atomique à une image donnée :
+  détacher l'ancien modèle et l'ancienne arme, attacher les nouveaux, réappliquer cheveux et couleurs. C'est la même
+  suite que `09A7D900` (`clearModel`/`clearWeapon` puis `bindPlayerModels`/`bindPlayerWeapon`), sans l'emplacement 1.
+- Si le chargement échoue, le modèle actif reste en place et le changement est annulé côté réseau aussi.
+
+### 2. Règles : réutiliser le chemin de la maison
+
+- Le sous-menu existe déjà (`09ADF650` → `09ADFB30` → validation `09AA1438`). Le remake appelle exactement la même
+  logique que pour le coffre de la maison ; seule la condition `isHall` du menu disparaît.
+- Le recalcul des statistiques et des talents reste celui de la maison.
+
+### 3. Réseau : message « apparence mise à jour »
+
+Contenu : le même bloc que le message d'arrivée (`0xCE`), plus un numéro de version.
+
+| Champ | Contenu |
+| --- | --- |
+| Identifiant du joueur | Celui de la session (l'adresse MAC dans le jeu d'origine) |
+| Version d'apparence | Entier croissant, propre au joueur, +1 à chaque changement validé |
+| Bloc d'apparence | Nom, couleurs, 6 pièces `{classe, pièce, identifiant}`, champs annexes |
+
+Règles :
+
+- L'émetteur envoie le message à tous dès que le changement est **validé localement**, avant même la fin de son
+  propre chargement : chacun charge en parallèle.
+- Le récepteur **remplace** la fiche du joueur si la version reçue est plus grande que celle qu'il connaît, et
+  ignore sinon. C'est l'inverse de `0889C914`, qui ignore toute fiche déjà connue.
+- Fiabilité : accusé de réception par pair, comme les messages d'arrivée existants. En plus, la version
+  d'apparence est ajoutée aux messages d'état qui circulent en continu (0x4A/0xBA dans le jeu d'origine) : un pair
+  qui voit une version plus récente que la sienne demande le bloc complet.
+- Le message d'arrivée porte toujours l'apparence et la version courantes, ce qui couvre l'exigence 4.
+- Si la carte de guilde (message `0x32A`) doit rester cohérente, elle est renvoyée avec le nouvel équipement ;
+  elle n'intervient pas dans l'affichage du modèle.
+
+### 4. Capacité
+
+- Fiches de pairs, fiches joueur, modèles et file d'arrivées sont dimensionnés par la capacité du hall,
+  un paramètre du serveur, et non par des constantes. Aucun tableau ne suppose 4 ou 6 joueurs.
+- La limite « 4 pairs » de `0889C9A4` est une règle à réécrire, pas une contrainte du remake.
+
+## Cas limites
+
+| Cas | Comportement attendu |
+| --- | --- |
+| Changement pendant l'arrivée d'un autre joueur | Le nouvel arrivant reçoit la version courante ; s'il reçoit d'abord l'ancienne, la mise à jour suivante la remplace (version plus grande). |
+| Plusieurs changements rapides | Chaque récepteur ne charge que la dernière version ; un chargement en cours pour une version dépassée est abandonné. |
+| Message perdu | Rattrapé par la version portée dans les messages d'état. |
+| Le joueur quitte le hall pendant un chargement | Le chargement est abandonné, la fiche supprimée. |
+| Joueur en animation (geste, assis) | L'échange attend la fin de l'animation, ou l'interrompt comme le fait la maison : à vérifier sur le jeu d'origine. |
+
+## Questions ouvertes
+
+1. **Compatibilité avec le jeu d'origine.** Le remake doit-il jouer avec des clients PSP ou PPSSPP non modifiés
+   (via aemu_postoffice) ? Si oui, ils ignoreront le nouveau message ; la seule option compatible est de faire
+   sortir puis revenir le joueur, ce qui déclenche l'envoi d'arrivée.
+2. **Champs non identifiés du bloc d'apparence** (`+0x26`–`+0x3F`, `+0xA0`–`+0xC7`) : à relever en variant
+   cheveux, peau et voix.
+3. **Raison du blocage d'origine.** L'emplacement 1 et l'absence de mise à jour suffisent à l'expliquer ; il reste
+   à vérifier qu'aucun autre sous-menu du coffre du hall ne dépend du même emplacement.
+
+## Tests à prévoir dans le remake
+
+- Deux clients dans le hall : A change d'arme, B voit la nouvelle arme sans que A sorte.
+- Quatre clients puis cinq et plus : aucune fiche ni aucun modèle d'un autre joueur n'est touché par le changement.
+- Message de mise à jour volontairement perdu : B se resynchronise via la version.
+- Dix changements en une seconde : B finit sur la dernière apparence, sans fuite de modèles.
+- Un client arrive juste après un changement : il voit l'apparence à jour.
