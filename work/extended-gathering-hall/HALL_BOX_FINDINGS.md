@@ -81,17 +81,45 @@ chemin : le jeu ne recrée pas le joueur, il recharge les pièces dans un emplac
 rattache au joueur existant. Ces premières observations confirment en jeu les adresses EU de
 `EU_EQUIPMENT_MAP.md` pour ObjManager (+0x8), PlayerManager et Player (−0x2948).
 
-## Ce que cela change pour le hall
+## Vérification dans le hall en ligne (emplacement de modèle 1)
 
-- L'emplacement de préparation est **codé en dur à 1** (`addiu a1, zero, 1` avant `unloadPlayerParts`,
-  `releasePlayerWeapon`, `acquirePlayerWeapon` et `releasePlayer`). À la maison il est libre. Dans un hall en
-  ligne, l'emplacement 1 sert probablement au modèle d'un autre chasseur : lancer cet échange l'effacerait.
-  C'est l'hypothèse la plus sérieuse pour expliquer le verrou. **À vérifier** dans le hall en ligne avant toute
-  conclusion.
-- Le chemin ne contient aucun envoi réseau visible : la diffusion de la nouvelle apparence aux autres joueurs
-  reste à identifier.
-- Dans le hall hors ligne, l'emplacement 1 est peut-être libre : c'est le seul cadre où un essai en émulateur
-  aurait un sens, toujours depuis un état sauvegardé jetable.
+Test du 12 décembre 2026 avec deux instances PPSSPP 1.20.4 sur la même machine, en ad hoc local (serveur ad hoc
+intégré de l'instance A, `proAdhocServer = 127.0.0.1`). A crée « Gathering Hall 01 », B le rejoint ; les deux
+listes de joueurs affichent deux chasseurs. Trace en lecture seule sur A pendant l'arrivée de B.
+
+Sur A, l'arrivée de B passe par l'état `1` de la file (`09A7D598`) :
+
+1. `PlayerManager::loadPlayerModel(1)` depuis `09A7D7A8`, rappelée à chaque image jusqu'à la fin du chargement :
+   `acquirePlayerModel(1, …)` pour les six pièces, puis `acquirePlayerWeapon(1, …)` et `acquirePlayerSkin(1)`.
+2. `PlayerManager::makePlayer(1)` depuis `09A7D7F8` : le joueur distant est le `Player*` `0x090D9830`.
+3. `ObjManager::bindPlayerModels` et `bindPlayerWeapon` sur ce joueur, depuis l'emplacement de modèle 1.
+
+Dans cet état, l'indice vient de l'entrée de la file (`lw a1, 4(s0)`) : chaque joueur distant a son propre
+emplacement. L'état `3` (échange d'équipement local) utilise au contraire **l'emplacement 1 en dur**.
+
+**Conclusion :** dans un hall en ligne, l'emplacement de modèle 1 contient le chasseur du premier autre joueur.
+Le changement d'équipement natif commence par vider cet emplacement (`unloadPlayerParts(1, i)`,
+`releasePlayerWeapon(1)`) puis le libère (`releasePlayer(1)`) : il détruirait le modèle de ce joueur sur
+l'écran local. C'est très probablement la raison du verrou `isHall && curseur == 3`. Lever ce verrou seul ne
+suffit donc pas : il faut un emplacement de préparation libre, ce qui pose directement la question du nombre
+d'emplacements de modèles disponibles (4 chasseurs aujourd'hui, davantage visé par le projet).
+
+Restent ouverts :
+- le nombre d'emplacements de modèles gérés par `ObjManager` et la mémoire qu'ils occupent ;
+- la façon dont la nouvelle apparence d'un joueur serait transmise aux autres (aucun envoi réseau vu sur le
+  chemin de la maison).
+
+### Mise en place à deux instances
+
+- A : configuration habituelle, `EnableWlan = True`, `EnableAdhocServer = True`,
+  `proAdhocServer = 127.0.0.1`. B : copie de la configuration dans un autre `XDG_CONFIG_HOME`, serveur ad hoc
+  désactivé, débogueur sur un autre port (`RemoteISOPort = 45124`).
+- PPSSPP donne à chaque instance une adresse `127.0.0.<ID>` à partir d'un compteur partagé (`/dev/shm/PPSSPP_ID`).
+  Arrêter proprement une instance supprime ce compteur, même si d'autres tournent encore : l'instance suivante
+  reprend l'ID 1, soit l'adresse du serveur, et ne s'y connecte jamais (« A communications error has
+  occurred »). Dans ce cas, remettre le compteur à jour avant de relancer.
+- Ne pas copier un état sauvegardé d'une instance vers l'autre pour aller en ligne : démarrer la partie
+  normalement sur B.
 
 ## Limites des outils
 
@@ -104,10 +132,11 @@ rattache au joueur existant. Ces premières observations confirment en jeu les a
 
 ## Prochaine étape proposée
 
-1. Vérifier l'usage de l'emplacement de modèle 1 dans le hall en ligne (lecture seule) et trouver comment
-   l'apparence d'un joueur est transmise aux autres.
-2. Refaire la trace du coffre du hall avec le traceur corrigé.
-3. Ensuite seulement, dans le hall hors ligne et depuis un état sauvegardé jetable, essayer d'ouvrir
+1. Compter les emplacements de modèles d'`ObjManager` et vérifier lesquels restent libres avec 2, 3 et 4
+   chasseurs dans le hall.
+2. Trouver comment l'apparence d'un joueur est transmise aux autres (paquets ad hoc à l'arrivée d'un joueur).
+3. Refaire la trace du coffre du hall avec le traceur corrigé.
+4. Ensuite seulement, dans le hall hors ligne et depuis un état sauvegardé jetable, essayer d'ouvrir
    `09ADF650` et observer ce qui casse.
 
 ## Reproduire
