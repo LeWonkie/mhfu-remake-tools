@@ -19,6 +19,9 @@ logiques ; elles sont tirées des observations de `HALL_BOX_FINDINGS.md`.
 
 ## Exigences
 
+Décision du 12 décembre 2026 : **aucune compatibilité avec les clients PSP ou PPSSPP non modifiés.** Le remake
+ne parle qu'à d'autres clients du remake ; son protocole peut s'écarter librement de celui du jeu d'origine.
+
 1. Changer d'équipement au coffre du hall avec les **mêmes règles** qu'à la maison : validation de chaque pièce,
    recalcul des statistiques et des talents, couleurs, sets sauvegardés.
 2. Les autres joueurs voient la nouvelle apparence **sans que le joueur quitte le hall**.
@@ -62,8 +65,8 @@ Règles :
   d'apparence est ajoutée aux messages d'état qui circulent en continu (0x4A/0xBA dans le jeu d'origine) : un pair
   qui voit une version plus récente que la sienne demande le bloc complet.
 - Le message d'arrivée porte toujours l'apparence et la version courantes, ce qui couvre l'exigence 4.
-- Si la carte de guilde (message `0x32A`) doit rester cohérente, elle est renvoyée avec le nouvel équipement ;
-  elle n'intervient pas dans l'affichage du modèle.
+- Le protocole étant propre au remake, la carte de guilde (message `0x32A` d'origine) peut simplement lire
+  l'équipement courant au moment où on la consulte, au lieu d'être envoyée une fois à l'arrivée.
 
 ### 4. Capacité
 
@@ -83,12 +86,9 @@ Règles :
 
 ## Questions ouvertes
 
-1. **Compatibilité avec le jeu d'origine.** Le remake doit-il jouer avec des clients PSP ou PPSSPP non modifiés
-   (via aemu_postoffice) ? Si oui, ils ignoreront le nouveau message ; la seule option compatible est de faire
-   sortir puis revenir le joueur, ce qui déclenche l'envoi d'arrivée.
-2. **Champs non identifiés du bloc d'apparence** (`+0x26`–`+0x3F`, `+0xA0`–`+0xC7`) : à relever en variant
+1. **Champs non identifiés du bloc d'apparence** (`+0x26`–`+0x3F`, `+0xA0`–`+0xC7`) : à relever en variant
    cheveux, peau et voix.
-3. **Raison du blocage d'origine.** L'emplacement 1 et l'absence de mise à jour suffisent à l'expliquer ; il reste
+2. **Raison du blocage d'origine.** L'emplacement 1 et l'absence de mise à jour suffisent à l'expliquer ; il reste
    à vérifier qu'aucun autre sous-menu du coffre du hall ne dépend du même emplacement.
 
 ## Tests à prévoir dans le remake
