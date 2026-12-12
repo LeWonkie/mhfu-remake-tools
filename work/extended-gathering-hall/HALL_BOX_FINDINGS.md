@@ -493,6 +493,58 @@ jamais plus de 4 joueurs, donc ni le test « plein » ni les tables ne sont touc
 par exemple) passeraient par le canal `MHFX`. Limite : deux joueurs ne voient pas forcément les mêmes chasseurs.
 Non implémenté à ce stade.
 
+## Repas de la cuisine Felyne à une table du hall (12 décembre 2026)
+
+But : assis à une table du hall, un bouton en plus ouvre les mêmes choix que la vraie cuisine Felyne, sans
+animation, son ni musique de repas. Trouvé avec PPSSPP (cuisine de la maison, puis hall hors ligne), implémenté et
+testé dans MHForever (instances natives, hall 24 en ligne, serveur local).
+
+### Ce que fait la cuisine
+
+| Adresse | Rôle |
+| --- | --- |
+| `09A71A10` (lobby_task) | Automate « Order Food » de la cuisine (`+0x1C` l'état) : mise en place, fondu, menu, scène du repas, retour. Le son, la musique, la caméra et les animations des chefs viennent d'ici. |
+| `*0x09CFB898` | L'objet cuisine (`game_sub.ovl`). Il existe aussi dans le hall. |
+| `09C1C0F0` (kitchen, 1), `09C1C030` | Ce que l'automate règle avant le menu. |
+| `09C1CAF0` | Ouverture du menu : Meal A, Meal B, « Today's Meals » selon le nombre de chefs (`09C1BFA0`). |
+| `09C1CB38` | Menu, à chaque image : lit la manette, dessine, débite le prix (`0884FBA4(GameSys, -prix)`). Renvoie 1 commandé, -1 quitté, 0 ouvert. |
+| `09C1E2F0`, `09C1C020`, `09C1DBA0` | Après paiement : tirage, repas marqué commandé, tirage des talents des 5 chefs (données des chefs dans `GameSys+0x696FC`, pas de l'objet cuisine). |
+| `09C1B8A0` / `09C1B888` | Écrit / lit le drapeau « a mangé » (`GameSys+0x69936`), remis à zéro par une quête. |
+| `09C1E758` | Effets du repas (`GameSys+0x69938` et suivants : vie, endurance, résistances…) et talents (`+0x69942`), avec leurs messages dans le journal à l'écran. |
+
+`game_sub.ovl` est chargé à l'identique dans la cuisine et dans le hall (186 416 mots comparés).
+
+### La place assise du hall
+
+- Le chasseur assis : action `Player+0x288 = 8`, étape `Player+0x1D5 = 2` au repos.
+- `09AABFA8` gère l'étape ; au repos (`09AAC0DC`), il lit les boutons pressés (`Player+0x484`) : □ se lever,
+  ×, ○ et les directions des gestes assis. **△ n'est pas utilisé.**
+- L'indication « □ : Stand Up » est dessinée par le guide d'action du HUD (`08835F7C`, cas `08836C08`) : texte
+  `":"` + texte d'action (identifiants à `09B04DE0` et `09B0523A`), cadre `08838B08`, bouton `08838E0C`
+  (sprite `0x35` □, `0x34` △, `0x32` ○). Les guides à deux lignes (porte du hall) mettent la seconde à `y = 0x20`.
+  « Order Food » est l'identifiant à `09B05248`.
+
+### Implémentation dans MHForever (option `--hall-felyne-meal`)
+
+- Assis au repos, △ ouvre le menu de la cuisine (`09C1C0F0`, `09C1C030`, `09C1CAF0`) ; tant qu'il est ouvert, la
+  place assise ne voit aucun bouton, et `09C1CB38` tourne à chaque image.
+- Commandé : `09C1E2F0`, `09C1C020`, `09C1DBA0`, `09C1B8A0`, puis `09C1E758`. Pas de scène, de musique ni de
+  caméra ; seuls les bips du menu lui-même restent.
+- Refusé si le chasseur a déjà mangé depuis la dernière quête ou n'a aucun chef.
+- Le guide affiche une seconde ligne « △ : Order Food » tant que le repas est possible, dessinée avec les
+  fonctions du jeu.
+
+### Tests (instances natives, hall 24 en ligne et hall hors ligne)
+
+- Menu identique à celui de la cuisine : liste du jour (elle change selon le jour), « Order Food / Quit »,
+  « 400z required. OK? ».
+- Trois repas commandés : −400 z, « Health Increased! », Status à Health 130 (100 + 30). Aucun talent de chef
+  n'est sorti sur ces trois repas : le tirage ne dépend que des chefs, des plats et du hasard, comme à la cuisine.
+- ○ ferme le menu, le chasseur reste assis. Un second △ est refusé jusqu'à la prochaine quête.
+- La ligne « △ : Order Food » clignote avec « □ : Stand Up », disparaît pendant le menu et après le repas.
+
+Limites : version européenne seulement ; tests avec 2 chasseurs dans le hall ; aucun talent de chef observé.
+
 ## Limites des outils
 
 - PPSSPP ne recompile que la **dernière** adresse de point d'arrêt ajoutée avant l'image suivante
