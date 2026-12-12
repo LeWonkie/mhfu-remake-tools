@@ -102,6 +102,44 @@ jour de l'apparence). L'intention exacte de Capcom n'est pas vérifiable.
 Limite : c'est une analyse statique ; le chemin équipement n'a pas été exécuté dans le hall, puisque cela
 demanderait de modifier la mémoire du jeu.
 
+## Essai : Change Equipment déverrouillé dans le hall (instance D)
+
+Seul essai de cette recherche qui **modifie la mémoire du jeu**, avec l'accord de l'utilisateur, sur l'instance D
+uniquement, sans aucune sauvegarde de jeu. Patch d'une instruction : `09ADCD30` `addiu v0, zero, 3` →
+`addiu v0, zero, -1` (`0x24020003` → `0x2402FFFF`). Le curseur ne vaut jamais −1, donc le test du verrou ne bloque
+plus. L'écriture passe par `memory.write_u32` du débogueur, qui invalide le code recompilé à cette adresse. Le
+patch reste en place quand on sort du hall et qu'on y revient.
+
+### Seul dans le hall hors ligne : le changement fonctionne
+
+- Le sous-menu natif s'ouvre (Change Equipment, Equipment Set, EditEquipmentSet, Reg Curr Equip, Chg S-Series Clr)
+  et l'écran de choix est normal.
+- Iron Devil (marteau) → Golem Blade (grande épée) : la fiche du joueur 0 passe de `0x37` à `0x22`, D porte la
+  grande épée sur le dos et marche normalement.
+- Appels relevés : validation `09AA1438` → file `09A7D290` → échange `09A7D900` (plusieurs images) →
+  `releasePlayerModel(1)`, `clearModel`, `clearWeapon`, `bindPlayerModels`, `bindPlayerWeapon` sur le joueur 0.
+  C'est le même chemin qu'à la maison.
+- Le changement de type d'arme n'a demandé aucun chargement d'animations (`requestLoadWeaponMotion` jamais
+  appelé), et les animations de marche sont correctes.
+
+### Dans le hall en ligne (4 chasseurs) : plantage
+
+- Sur D, l'emplacement 1 contient C. D est au coffre, A et C à côté.
+- Golem Blade → Ivory Horn (corne de chasse) : validation, mise en file, puis 9 images de l'échange `09A7D900`
+  (chargement dans l'emplacement 1). Environ 0,3 s plus tard, **PPSSPP arrête l'émulation de D** sur un accès
+  mémoire invalide, dans le code de mise à jour d'un joueur à chaque image (`088D592C`, fonction `088D3F68`),
+  avant même que l'ancien modèle de D soit détaché.
+- Explication la plus probable : l'échange écrase les données de modèle de C, toujours affiché, et la mise à
+  jour de C suit alors des pointeurs invalides. Le joueur exact qui était en cours de mise à jour n'a pas été
+  relevé.
+- A, B et C continuent sans problème ; D reste affiché chez eux jusqu'à ce que sa connexion expire.
+
+### Conclusion
+
+Le verrou n'est pas arbitraire : dans le jeu d'origine, déverrouiller Change Equipment fonctionne seul, mais
+**fait planter le jeu dès qu'un autre chasseur occupe l'emplacement 1**. Le remake doit utiliser un emplacement
+de préparation propre à chaque joueur (voir `REMAKE_HALL_EQUIP_DESIGN.md`).
+
 ## Chemin natif au coffre de la maison (`isHall = 0`)
 
 Tracé le 12 décembre 2026, depuis un état sauvegardé pris dans la maison (slot 9, ceux de l'utilisateur

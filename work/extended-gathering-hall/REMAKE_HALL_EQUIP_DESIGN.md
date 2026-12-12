@@ -12,7 +12,7 @@ logiques ; elles sont tirées des observations de `HALL_BOX_FINDINGS.md`.
 | --- | --- | --- |
 | Menu | Trois entrées du coffre sont refusées dans le hall, par le même test `isHall` : Change Equipment, Arrange → Equipment, Sell → Equipment. Le coffre d'équipement entier est donc inaccessible. | `09ADCD20`, `09AE2C6C`, `09AE307C` |
 | Échange local | Les nouvelles pièces sont chargées dans l'emplacement de modèle **1**, fixé dans le code, puis rattachées au joueur 0. | `09A7D900` |
-| Hall en ligne | L'emplacement 1 contient le premier autre chasseur. | — |
+| Hall en ligne | L'emplacement 1 contient le premier autre chasseur. Essai avec le verrou retiré : seul, le changement fonctionne (y compris de type d'arme) ; avec un chasseur dans l'emplacement 1, le jeu plante pendant le chargement. | `09ADCD30` (patch d'essai), `088D592C` (plantage) |
 | Apparence envoyée | Un bloc de `0xC8` octets (message `0xCE`), **une seule fois, à l'arrivée**. | `0889AF48` → `0889C914` |
 | Mise à jour | Inexistante : un bloc reçu pour une adresse MAC déjà connue est ignoré. | `0889C914` |
 | Capacité | Table des pairs limitée à 4, 4 emplacements de modèles, file d'arrivées de 8 entrées. | `0889C9A4`, `09A6C7C0`, `0x09B23268` |
