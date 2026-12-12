@@ -1,0 +1,1303 @@
+jp_name	jp_addr	eu_addr	jp_size	eu_size	method
+memcmp	0880CCB8	-	456		none
+memmove	0880CE80	-	832		none
+memset	0880D1C0	-	5756		none
+rand	0880E83C	-	3700		none
+sprintf	0880F6B0	-	604		none
+strcat	0880F90C	0880EB4C	164	164	size-run
+strchr	0880F9B0	0880EBF0	276	276	size-run
+strcmp	0880FAC4	0880ED04	108	108	size-run
+strcpy	0880FB30	0880ED70	136	136	size-run
+strlen	0880FBB8	0880EDF8	24	24	size-run
+strncasecmp	0880FBD0	0880EE10	292	292	size-run
+strncat	0880FCF4	-	580		none
+strncpy	0880FF38	-	540		none
+strstr	08810154	-	10480		none
+method_08812A44__11VramManagerFv	08812A44	08811C84	404	404	size-run
+alloc__11VramManagerFUcUsUsUsUsUi	08812BD8	08811E18	812	812	size-run
+method_08812F04__11VramManagerFUciUi	08812F04	08812144	288	288	size-run
+method_08813024__11VramManagerFUc	08813024	08812264	164	164	size-run
+method_088130C8__11VramManagerFv	088130C8	08812308	48	48	size-run
+method_088130F8__11VramManagerFUi	088130F8	08812338	144	144	size-run
+method_08813188__11VramManagerFv	08813188	088123C8	164	164	size-run
+method_0881322C__11VramManagerFPv	0881322C	0881246C	108	108	size-run
+method_08813298__11VramManagerFUii	08813298	088124D8	100	100	size-run
+method_088132FC__11VramManagerFUiUi	088132FC	0881253C	104	104	size-run
+method_08813364__11VramManagerFUcP14VramAllocation	08813364	088125A4	108	108	size-run
+method_088133D0__11VramManagerFUc	088133D0	08812610	44	44	size-run
+method_088133FC__11VramManagerFUcP10tmh_headerUiUiUi	088133FC	0881263C	764	764	size-run
+__ct__6CameraFv	088136F8	08812938	128	128	size-run
+__dt__9SubCameraFv	08813778	088129B8	64	64	size-run
+__ct__9SubCameraFv	088137B8	088129F8	16	16	size-run
+View_initialize__6CameraFv	088137C8	08812A08	276	276	size-run
+CameraInit__6CameraFv	088138DC	08812B1C	128	128	size-run
+View_init__6CameraFv	0881395C	08812B9C	52	52	size-run
+CameraMove__6CameraFv	08813990	08812BD0	488	488	size-run
+quake_sub__6CameraFP11CameraQuake	08813B78	08812DB8	352	352	size-run
+set_quake_sub__6CameraFiP14ScePspFVector4	08813CD8	08812F18	76	76	size-run
+set_quake_sub2__6CameraFi	08813D24	08812F64	44	44	size-run
+Em_set_quake_sub__6CameraFiP7ObjBase	08813D50	08812F90	148	148	size-run
+Em_set_quake_sub_W__6CameraFiP7ObjBasei	08813DE4	08813024	160	160	size-run
+Pachinger_set_quake_sub__6CameraFiP7ObjBase	08813E84	088130C4	148	148	size-run
+Camera_kyu_senkai_chk__6CameraFv	08813F18	08813158	48	48	size-run
+WyvernFindPlayer__6CameraFP6Player	08813F48	08813188	48	48	size-run
+BBQcamera_set__6CameraFP6Player	08813F78	088131B8	68	68	size-run
+NPCZoomInCameraRequest__6CameraFP3Npcb	08813FBC	088131FC	292	292	size-run
+BookEditCameraRequest__6CameraFff	088140E0	08813320	104	104	size-run
+NPCZoomInCameraCancel__6CameraFb	08814148	08813388	272	272	size-run
+NPCZoomInCameraCheck__6CameraFv	08814258	08813498	40	40	size-run
+NPCZoomInCameraCancelCheck__6CameraFv	08814280	088134C0	40	40	size-run
+LobbyFixCameraRequest__6CameraFP14ScePspFVector4P14ScePspFVector4Pfb	088142A8	088134E8	112	112	size-run
+NPCZoomInCameraCancel2__6CameraFb	08814318	08813558	8	8	size-run
+DemoCameraRequest__6CameraFiP5Enemyb	08814320	08813560	20	20	size-run
+DemoCameraRequest__6CameraFiP5Enemy	08814334	08813574	32	32	size-run
+QuestClearCameraRequest__6CameraFb	08814354	08813594	1440	1440	size-run
+FB_DieCameraRequest__6CameraFv	088148F4	08813B34	8	8	size-run
+EnemyEscapeCamera__6CameraFP5Enemy	088148FC	08813B3C	336	336	size-run
+check_clear_camera_disable__6CameraFv	08814A4C	08813C8C	60	60	size-run
+PlayerDieCameraRequest__6CameraFv	08814A88	08813CC8	48	48	size-run
+PlComebackCameraRequest__6CameraFv	08814AB8	08813CF8	72	72	size-run
+PilebunkerCameraRequest__6CameraFv	08814B00	08813D40	92	92	size-run
+FishWyvernCameraRequest__6CameraFP5Enemy	08814B5C	08813D9C	16	16	size-run
+DemoCameraCancel__6CameraFv	08814B6C	08813DAC	44	44	size-run
+DemoCameraCheck__6CameraFv	08814B98	08813DD8	56	56	size-run
+GetDemoCameraID__6CameraFv	08814BD0	08813E10	8	8	size-run
+DemoCameraCheckQC__6CameraFv	08814BD8	08813E18	8	8	size-run
+method_08814BE0__6CameraFv	08814BE0	08813E20	80	80	size-run
+GetDemoCameraTimer__6CameraFv	08814C30	08813E70	32	32	size-run
+method_08814C50__6CameraFv	08814C50	08813E90	116	116	size-run
+method_08814CC4__6CameraFv	08814CC4	08813F04	324	324	size-run
+PachingerCamChk__6CameraFP6Player	08814E08	08814048	56	56	size-run
+GetPachingerInfo__6CameraFPUcPUcPf	08814E40	08814080	68	68	size-run
+GetCameraEye__6CameraFP14ScePspFVector4	08814E84	088140C4	32	32	size-run
+GetCameraAt__6CameraFP14ScePspFVector4	08814EA4	088140E4	32	32	size-run
+GetCameraUp__6CameraFP14ScePspFVector4	08814EC4	08814104	16	16	size-run
+player_trnsl_chk__6CameraFPUcP7ObjBase	08814ED4	08814114	340	340	size-run
+flmatMakeLookAt__6CameraFP14ScePspFVector4P14ScePspFVector4P14ScePspFVector4	08815028	08814268	588	588	size-run
+flmatrMakeProjection__6CameraFP14ScePspFMatrix4ffff	08815274	088144B4	272	272	size-run
+set_viewproj__6CameraFffff	08815384	088145C4	176	176	size-run
+project__6CameraFP14ScePspFVector4P14ScePspFVector4	08815434	08814674	340	340	size-run
+Get_view_dir__6CameraFv	08815588	088147C8	444	444	size-run
+StageCamInit__6CameraFv	08815744	08814984	144	144	size-run
+SetCameraData__6CameraFP16CameraAreaHeader	088157D4	08814A14	460	460	size-run
+default_area_data__6CameraFv	088159A0	08814BE0	420	420	size-run
+cameraUpdateInput__6CameraFv	08815B44	08814D84	148	148	size-run
+cam2view__6CameraFv	08815BD8	08814E18	492	492	size-run
+set_to_std_cam__6CameraFi	08815DC4	08815004	32	32	size-run
+SetAreaData__6CameraFv	08815DE4	08815024	228	228	size-run
+CameraAreaCheck__6CameraFP13CameraAreaCnfUc	08815EC8	08815108	344	344	size-run
+Area_XZ_Check__6CameraFP14CameraAreaZoneP14ScePspFVector4	08816020	08815260	232	232	size-run
+set_aov__6CameraFv	08816108	08815348	60	60	size-run
+View_move__6CameraFv	08816144	08815384	892	892	size-run
+flmatMakeLookAt__FP14ScePspFMatrix4P14ScePspFVector4P14ScePspFVector4P14ScePspFVector4	088164C0	08815700	472	472	size-run
+view_set__6CameraFP14ScePspFVector4P14ScePspFVector4f	08816698	088158D8	140	140	size-run
+view_set_move__6CameraFv	08816724	08815964	1024	1024	size-run
+last_view_set__6CameraFP14ScePspFVector4P14ScePspFVector4f	08816B24	08815D64	32	32	size-run
+Roll2Upvec__FP14ScePspFVector4P14ScePspFVector4P14ScePspFVector4f	08816B44	08815D84	164	164	size-run
+plMakePlaneFromPoints__6CameraFP14ScePspFVector4P14ScePspFVector4P14ScePspFVector4P14ScePspFVector4	08816BE8	08815E28	116	116	size-run
+plSetupFOVClipPlanes__6CameraFv	08816C5C	08815E9C	452	452	size-run
+z_clip_check__6CameraFP14ScePspFVector4f	08816E20	08816060	136	136	size-run
+clip_check__6CameraFP14ScePspFVector4f	08816EA8	-	8		none
+clip_check__6CameraFP14ScePspFVector4ff	08816EB0	-	372		none
+SetViewport__6CameraFv	08817024	08816264	56	56	size-run
+decodeSJIS__3CCCFPPUc	0881705C	0881629C	452	452	size-run
+decodeUtf8__3CCCFPPUc	08817220	08816460	168	168	size-run
+encodeUtf8__3CCCFPPUcUi	088172C8	08816508	244	244	size-run
+jisToUcs2__3CCCFUi	088173BC	088165FC	60	60	size-run
+sjisToUtf8__3CCCFPUciPUc	088173F8	08816638	248	248	size-run
+utf8ToUcs2__3CCCFPUsiPUc	088174F0	08816730	164	164	size-run
+isValidUcs4__3CCCFUi	08817594	088167D4	12	12	size-run
+isValidUcs2__3CCCFUi	088175A0	088167E0	12	12	size-run
+isValidUtf8__3CCCFUi	088175AC	088167EC	8	8	size-run
+strlenUcs2__3CCCFPUs	088175B4	088167F4	36	36	size-run
+strstrUcs2__3CCCFPUsPUs	088175D8	08816818	232	232	size-run
+islowerUcs2__3CCCFUs	088176C0	08816900	48	48	size-run
+codepointLengthUtf8__3CCCFUc	088176F0	08816930	204	204	size-run
+encodedSizeUtf8__3CCCFPUc	088177BC	088169FC	100	100	size-run
+__ct__7CockpitFv	08817820	08816A60	132	132	size-run
+__dt__5cacheFv	088178A4	08816AE4	64	64	size-run
+__dt__5ToastFv	088178E4	08816B24	64	64	size-run
+__ct__5ToastFv	08817924	08816B64	8	8	size-run
+__dt__7CockpitFv	0881792C	08816B6C	120	120	size-run
+func_eboot_088179A4	088179A4	08816BE4	832	832	size-run
+func_eboot_08817CE4	08817CE4	08816F24	948	948	size-run
+method_08818098__7CockpitFv	08818098	088172D8	2788	3408	order
+method_08818B7C__7CockpitFssUcUsb	08818B7C	08818028	164	164	size-run
+func_eboot_08818C20	08818C20	088180CC	408	408	size-run
+func_eboot_08818DB8	08818DB8	08818264	1604	1604	size-run
+func_eboot_088193FC	088193FC	088188A8	12	12	size-run
+func_eboot_08819408	08819408	088188B4	156	156	size-run
+func_eboot_088194A4	088194A4	08818950	720	836	order
+func_eboot_08819774	08819774	08818C94	736	736	size-run
+func_eboot_08819A54	08819A54	08818F74	280	280	size-run
+func_eboot_08819B6C	08819B6C	0881908C	156	156	size-run
+func_eboot_08819C08	08819C08	08819128	808	808	size-run
+func_eboot_08819F30	08819F30	08819450	848	848	size-run
+method_0881A280__7CockpitFUcUiUiUi	0881A280	088197A0	324	324	size-run
+func_eboot_0881A3C4	0881A3C4	088198E4	1044	1044	size-run
+func_eboot_0881A7D8	0881A7D8	08819CF8	280	280	size-run
+func_eboot_0881A8F0	0881A8F0	08819E10	1204	1276	order
+func_eboot_0881ADA4	0881ADA4	0881A30C	1176	1176	order+size
+func_eboot_0881B23C	0881B23C	0881A7A4	316	316	order+size
+func_eboot_0881B378	0881B378	0881A8E0	116	24	order
+func_eboot_0881B3EC	0881B3EC	0881A8F8	264	224	order
+func_eboot_0881B4F4	0881B4F4	0881A9D8	204	204	size-run
+func_eboot_0881B5C0	0881B5C0	0881AAA4	2272	2272	size-run
+func_eboot_0881BEA0	0881BEA0	0881B384	132	132	size-run
+func_eboot_0881BF24	0881BF24	0881B408	444	444	size-run
+func_eboot_0881C0E0	0881C0E0	0881B5C4	52	52	size-run
+func_eboot_0881C114	0881C114	0881B5F8	504	504	size-run
+func_eboot_0881C30C	0881C30C	0881B7F0	432	432	size-run
+func_eboot_0881C4BC	0881C4BC	0881B9A0	1560	1504	order
+func_eboot_0881CAD4	0881CAD4	0881BF80	280	280	size-run
+func_eboot_0881CBEC	0881CBEC	0881C098	304	304	size-run
+func_eboot_0881CD1C	0881CD1C	0881C1C8	120	120	size-run
+func_eboot_0881CD94	0881CD94	0881C240	164	164	size-run
+func_eboot_0881CE38	0881CE38	0881C2E4	180	180	size-run
+func_eboot_0881CEEC	0881CEEC	0881C398	196	196	size-run
+func_eboot_0881CFB0	0881CFB0	0881C45C	196	196	size-run
+func_eboot_0881D074	0881D074	0881C520	184	184	size-run
+func_eboot_0881D12C	0881D12C	0881C5D8	180	180	size-run
+func_eboot_0881D1E0	0881D1E0	0881C68C	504	504	size-run
+func_eboot_0881D3D8	0881D3D8	0881C884	192	192	size-run
+func_eboot_0881D498	0881D498	0881C944	240	240	size-run
+func_eboot_0881D588	0881D588	0881CA34	148	148	size-run
+func_eboot_0881D61C	0881D61C	0881CAC8	68	68	size-run
+func_eboot_0881D660	0881D660	0881CB0C	32	32	size-run
+func_eboot_0881D680	0881D680	0881CB2C	4144	4144	size-run
+func_eboot_0881E6B0	0881E6B0	0881DB5C	3484	3484	size-run
+func_eboot_0881F44C	0881F44C	0881E8F8	52	52	size-run
+func_eboot_0881F480	0881F480	0881E92C	460	460	size-run
+func_eboot_0881F64C	0881F64C	0881EAF8	104	104	size-run
+func_eboot_0881F6B4	0881F6B4	0881EB60	204	204	size-run
+func_eboot_0881F780	0881F780	0881EC2C	176	176	size-run
+func_eboot_0881F830	0881F830	0881ECDC	136	136	size-run
+func_eboot_0881F8B8	0881F8B8	0881ED64	288	288	size-run
+func_eboot_0881F9D8	0881F9D8	0881EE84	6672	7408	order
+func_eboot_088213E8	088213E8	08820B74	584	584	size-run
+func_eboot_08821630	08821630	08820DBC	504	504	size-run
+func_eboot_08821828	08821828	08820FB4	204	204	size-run
+func_eboot_088218F4	088218F4	08821080	868	868	size-run
+func_eboot_08821C58	08821C58	088213E4	168	168	size-run
+func_eboot_08821D00	08821D00	0882148C	744	744	size-run
+func_eboot_08821FE8	08821FE8	08821774	180	180	size-run
+func_eboot_0882209C	0882209C	08821828	104	104	size-run
+func_eboot_08822104	08822104	08821890	148	148	size-run
+func_eboot_08822198	08822198	08821924	236	236	size-run
+func_eboot_08822284	08822284	08821A10	204	204	size-run
+func_eboot_08822350	08822350	08821ADC	124	124	size-run
+func_eboot_088223CC	088223CC	08821B58	124	124	size-run
+func_eboot_08822448	08822448	08821BD4	212	212	size-run
+func_eboot_0882251C	0882251C	08821CA8	160	160	size-run
+func_eboot_088225BC	088225BC	08821D48	1076	1076	size-run
+func_eboot_088229F0	088229F0	0882217C	148	148	size-run
+func_eboot_08822A84	08822A84	08822210	284	284	size-run
+func_eboot_08822BA0	08822BA0	0882232C	624	616	order
+func_eboot_08822E10	08822E10	08822594	348	348	order+size
+func_eboot_08822F6C	08822F6C	088226F0	680	672	order
+func_eboot_08823214	08823214	08822990	40	40	order+size
+func_eboot_0882323C	0882323C	088229B8	520	572	order
+func_eboot_08823444	08823444	08822BF4	100	100	order+size
+func_eboot_088234A8	088234A8	08822C58	1316	1308	order
+func_eboot_088239CC	088239CC	08823174	300	300	size-run
+func_eboot_08823AF8	08823AF8	088232A0	1728	1728	size-run
+func_eboot_088241B8	088241B8	08823960	156	156	size-run
+func_eboot_08824254	08824254	088239FC	84	84	size-run
+func_eboot_088242A8	088242A8	08823A50	148	148	size-run
+func_eboot_0882433C	0882433C	08823AE4	116	116	size-run
+func_eboot_088243B0	088243B0	08823B58	300	300	size-run
+func_eboot_088244DC	088244DC	08823C84	56	56	size-run
+method_08824514__7CockpitFbi	08824514	08823CBC	244	244	size-run
+func_eboot_08824608	08824608	08823DB0	60	60	size-run
+func_eboot_08824644	08824644	08823DEC	44	44	size-run
+func_eboot_08824670	08824670	08823E18	3324	3324	size-run
+method_0882536C__7CockpitFi	0882536C	08824B14	1520	1520	size-run
+method_0882595C__7CockpitFP13MixDefinition	0882595C	08825104	68	68	size-run
+method_088259A0__7CockpitFv	088259A0	08825148	788	788	size-run
+method_08825CB4__7CockpitFUibi	08825CB4	0882545C	1664	1664	size-run
+method_08826334__7CockpitFUcUsSc	08826334	08825ADC	604	604	size-run
+func_eboot_08826590	08826590	08825D38	112	112	size-run
+method_08826600__7CockpitFv	08826600	08825DA8	208	208	size-run
+func_eboot_088266D0	088266D0	08825E78	112	112	size-run
+func_eboot_08826740	08826740	08825EE8	492	492	size-run
+func_eboot_0882692C	0882692C	088260D4	200	200	size-run
+func_eboot_088269F4	088269F4	0882619C	276	276	size-run
+func_eboot_08826B08	08826B08	088262B0	580	580	size-run
+func_eboot_08826D4C	08826D4C	088264F4	404	404	size-run
+func_eboot_08826EE0	08826EE0	08826688	68	68	size-run
+func_eboot_08826F24	08826F24	088266CC	104	104	size-run
+func_eboot_08826F8C	08826F8C	08826734	40	40	size-run
+func_eboot_08826FB4	08826FB4	0882675C	388	388	size-run
+func_eboot_08827138	08827138	088268E0	92	92	size-run
+func_eboot_08827194	08827194	0882693C	132	132	size-run
+func_eboot_08827218	08827218	088269C0	1324	1324	size-run
+vtable_0xA0__9StageBaseFv	08827744	08826EEC	8	8	size-run
+func_eboot_0882774C	0882774C	08826EF4	140	140	size-run
+func_eboot_088277D8	088277D8	08826F80	76	76	size-run
+func_eboot_08827824	08827824	08826FCC	456	456	size-run
+func_eboot_088279EC	088279EC	08827194	744	744	size-run
+func_eboot_08827CD4	08827CD4	0882747C	308	308	size-run
+func_eboot_08827E08	08827E08	088275B0	412	412	size-run
+func_eboot_08827FA4	08827FA4	0882774C	144	144	size-run
+func_eboot_08828034	08828034	088277DC	316	316	size-run
+func_eboot_08828170	08828170	08827AD4	288	288	size-run
+func_eboot_08828290	08828290	08827BF4	1592	1592	size-run
+func_eboot_088288C8	088288C8	0882822C	760	760	size-run
+func_eboot_08828BC0	08828BC0	08828524	308	308	size-run
+func_eboot_08828CF4	08828CF4	08828658	140	140	size-run
+method_08828D80__7CockpitFiUs	08828D80	088286E4	160	160	size-run
+func_eboot_08828E20	08828E20	08828784	256	256	size-run
+func_eboot_08828F20	08828F20	08828884	180	180	size-run
+func_eboot_08828FD4	08828FD4	08828938	1460	1460	size-run
+func_eboot_08829588	08829588	08828EEC	40	40	size-run
+func_eboot_088295B0	088295B0	08828F14	40	40	size-run
+method_088295D8__7CockpitFP14InventoryEntry	088295D8	08828F3C	208	208	size-run
+func_eboot_088296A8	088296A8	0882900C	152	152	size-run
+func_eboot_08829740	08829740	088290A4	272	272	size-run
+func_eboot_08829850	08829850	088291B4	248	248	size-run
+func_eboot_08829948	08829948	088292AC	788	788	size-run
+func_eboot_08829C5C	08829C5C	088295C0	180	180	size-run
+func_eboot_08829D10	08829D10	08829674	424	424	size-run
+func_eboot_08829EB8	08829EB8	0882981C	200	200	size-run
+func_eboot_08829F80	08829F80	088298E4	68	68	size-run
+func_eboot_08829FC4	08829FC4	08829928	288	288	size-run
+func_eboot_0882A0E4	0882A0E4	08829A48	272	272	size-run
+func_eboot_0882A1F4	0882A1F4	08829B58	788	788	size-run
+func_eboot_0882A508	0882A508	08829E6C	128	128	size-run
+func_eboot_0882A588	0882A588	-	12		none
+func_eboot_0882A594	0882A594	-	12		none
+func_eboot_0882A5A0	0882A5A0	-	612		none
+func_eboot_0882A804	0882A804	0882A168	224	224	size-run
+func_eboot_0882A8E4	0882A8E4	0882A248	68	68	size-run
+func_eboot_0882A928	0882A928	0882A28C	432	432	size-run
+func_eboot_0882AAD8	0882AAD8	0882A43C	548	548	size-run
+func_eboot_0882ACFC	0882ACFC	0882A660	516	516	size-run
+func_eboot_0882AF00	0882AF00	0882A864	84	84	size-run
+func_eboot_0882AF54	0882AF54	0882A8B8	68	68	size-run
+func_eboot_0882AF98	0882AF98	0882A8FC	140	140	size-run
+func_eboot_0882B024	0882B024	0882A988	84	84	size-run
+method_0882B078__7CockpitFUsUsi	0882B078	0882A9DC	572	572	size-run
+func_eboot_0882B2B4	0882B2B4	0882AC18	344	344	size-run
+func_eboot_0882B40C	0882B40C	0882AD70	512	512	size-run
+func_eboot_0882B60C	0882B60C	0882AF70	604	604	size-run
+func_eboot_0882B868	0882B868	0882B624	808	808	size-run
+func_eboot_0882BB90	0882BB90	0882B94C	668	668	size-run
+func_eboot_0882BE2C	0882BE2C	0882BBE8	632	632	size-run
+func_eboot_0882C0A4	0882C0A4	0882BE60	700	700	size-run
+func_eboot_0882C360	0882C360	0882C11C	692	692	size-run
+func_eboot_0882C614	0882C614	0882C3D0	996	996	size-run
+func_eboot_0882C9F8	0882C9F8	0882C7B4	1256	1256	size-run
+func_eboot_0882CEE0	0882CEE0	0882CC9C	700	700	size-run
+func_eboot_0882D19C	0882D19C	0882CF58	712	712	size-run
+func_eboot_0882D464	0882D464	0882D220	592	592	size-run
+func_eboot_0882D6B4	0882D6B4	0882D470	640	640	size-run
+func_eboot_0882D934	0882D934	0882D6F0	492	492	size-run
+func_eboot_0882DB20	0882DB20	0882D8DC	484	484	size-run
+func_eboot_0882DD04	0882DD04	0882DAC0	480	480	size-run
+method_0882DEE4__7CockpitFUsUsUsUsUc	0882DEE4	0882DCA0	8	8	size-run
+func_eboot_0882DEEC	0882DEEC	0882DCA8	8	8	size-run
+func_eboot_0882DEF4	0882DEF4	0882DCB0	1056	1056	size-run
+func_eboot_0882E314	0882E314	0882E0D0	496	496	size-run
+func_eboot_0882E504	0882E504	0882E2C0	636	636	size-run
+func_eboot_0882E780	0882E780	0882E53C	200	200	size-run
+func_eboot_0882E848	0882E848	0882E604	236	236	size-run
+func_eboot_0882E934	0882E934	0882E6F0	196	196	size-run
+func_eboot_0882E9F8	0882E9F8	0882E7B4	184	184	size-run
+func_eboot_0882EAB0	0882EAB0	0882E86C	3128	3128	size-run
+func_eboot_0882F6E8	0882F6E8	0882F4A4	220	220	size-run
+method_0882F7C4__7CockpitFP14CockpitMenuboxiUcUci	0882F7C4	0882F580	1064	1064	size-run
+method_0882FBEC__7CockpitFP11CockpitMenuPciUci	0882FBEC	0882F9A8	124	124	size-run
+method_0882FC68__14CockpitMenuboxFP11CockpitMenuiii	0882FC68	0882FA24	276	276	size-run
+func_eboot_0882FD7C	0882FD7C	0882FB38	280	280	size-run
+method_0882FE94__7CockpitFP14CockpitTextboxPcUc	0882FE94	0882FC50	280	280	size-run
+method_0882FFAC__7CockpitFUc	0882FFAC	0882FD68	60	60	size-run
+func_eboot_0882FFE8	0882FFE8	0882FDA4	144	144	size-run
+func_eboot_08830078	08830078	0882FE34	580	580	size-run
+func_eboot_088302BC	088302BC	08830078	548	548	size-run
+func_eboot_088304E0	088304E0	0883029C	184	184	size-run
+func_eboot_08830598	08830598	08830354	76	76	size-run
+func_eboot_088305E4	088305E4	088303A0	24	24	size-run
+func_eboot_088305FC	088305FC	088303B8	48	48	size-run
+func_eboot_0883062C	0883062C	088303E8	360	360	size-run
+func_eboot_08830794	08830794	08830550	396	396	size-run
+func_eboot_08830920	08830920	088306DC	76	76	size-run
+func_eboot_0883096C	0883096C	08830728	148	148	size-run
+func_eboot_08830A00	08830A00	088307BC	148	148	size-run
+func_eboot_08830A94	08830A94	08830850	268	268	size-run
+func_eboot_08830BA0	08830BA0	0883095C	992	992	size-run
+func_eboot_08830F80	08830F80	08830D3C	568	568	size-run
+Cockpit_menu_chk__7CockpitFv	088311B8	08830F74	56	56	size-run
+func_eboot_088311F0	088311F0	08830FAC	160	160	size-run
+func_eboot_08831290	08831290	0883104C	268	316	after-prev
+method_0883139C__7CockpitFssPUssPSc	0883139C	08831274	196	196	size-run
+func_eboot_08831460	08831460	08831338	224	224	size-run
+func_eboot_08831540	08831540	08831418	136	136	size-run
+func_eboot_088315C8	088315C8	088314A0	956	956	size-run
+func_eboot_08831984	08831984	0883185C	1108	1108	size-run
+func_eboot_08831DD8	08831DD8	08831CB0	652	652	size-run
+func_eboot_08832064	08832064	08831F3C	188	188	size-run
+func_eboot_08832120	08832120	08831FF8	524	524	size-run
+func_eboot_0883232C	0883232C	08832204	36	36	size-run
+func_eboot_08832350	08832350	08832228	800	800	size-run
+func_eboot_08832670	08832670	08832548	316	316	size-run
+func_eboot_088327AC	088327AC	08832684	436	436	size-run
+func_eboot_08832960	08832960	08832838	76	76	size-run
+func_eboot_088329AC	088329AC	08832884	188	188	size-run
+func_eboot_08832A68	08832A68	08832940	348	348	size-run
+func_eboot_08832BC4	08832BC4	08832A9C	252	252	size-run
+func_eboot_08832CC0	08832CC0	08832B98	200	200	size-run
+func_eboot_08832D88	08832D88	08832C60	132	132	size-run
+func_eboot_08832E0C	08832E0C	-	348		none
+func_eboot_08832F68	08832F68	-	236		none
+func_eboot_08833054	08833054	-	51868		none
+method_0883FAF0__7CockpitFv	0883FAF0	-	31668		none
+ANCHOR_088476A4	088476A4	088476F4	14308	1152	mhforever
+__ct__8ContTaskFv	0884AE88	-	212		none
+__dt__8ContTaskFv	0884AF5C	0884B058	92	92	size-run
+load__8ContTaskFv	0884AFB8	0884B0B4	232	232	size-run
+__ct__11DrawManagerFv	0884B0A0	0884B19C	152	152	size-run
+__dt__11DrawManagerFv	0884B138	0884B234	80	80	size-run
+reset__11DrawManagerFv	0884B188	0884B284	2172	2172	size-run
+clear__11DrawManagerFv	0884BA04	0884BB00	88	88	size-run
+draw__11DrawManagerFv	0884BA5C	0884BB58	1488	1488	size-run
+vram_transfer__11DrawManagerFv	0884C02C	0884C128	260	260	size-run
+initialize__11DrawManagerFv	0884C130	0884C22C	1428	1428	size-run
+dither_matrix__11DrawManagerFUc	0884C6C4	0884C7C0	220	220	size-run
+start_fragment__11DrawManagerFUc	0884C7A0	0884C89C	120	120	size-run
+end_fragment__11DrawManagerFv	0884C818	0884C914	164	164	size-run
+addObj__11DrawManagerFUcP7ObjBaseb	0884C8BC	0884C9B8	364	364	size-run
+add__11DrawManagerFUcP9ModelBaseb	0884CA28	0884CB24	180	180	size-run
+add__11DrawManagerFUcP4DrawP14ScePspFVector4b	0884CADC	0884CBD8	484	484	size-run
+queue_vram_transfer__11DrawManagerFPvUc	0884CCC0	0884CDBC	40	40	size-run
+world_model__11DrawManagerFP14ScePspFMatrix4	0884CCE8	0884CDE4	1144	648	after-prev
+load__8FadeTaskFv	0884D160	0884D25C	156	156	size-run
+draw__8FadeTaskFv	0884D1FC	0884D2F8	1116	1116	size-run
+fade__8FadeTaskFiUcb	0884D658	0884D754	60	60	size-run
+fadeBlack__8FadeTaskFib	0884D694	0884D790	56	56	size-run
+fadeWhite__8FadeTaskFib	0884D6CC	0884D7C8	60	60	size-run
+__dt__8FadeTaskFv	0884D708	-	932		none
+stop__7FileSysFv	0884DAAC	-	80		none
+draw_loading_screen__7FileSysFv	0884DAFC	-	636		none
+vtable_0x48__7FileSysFv	0884DD78	-	1604		none
+func_eboot_0884E3BC	0884E3BC	-	692		none
+func_eboot_0884E670	0884E670	0884E72C	92	92	size-run
+func_eboot_0884E6CC	0884E6CC	0884E788	116	116	size-run
+func_eboot_0884E740	0884E740	0884E7FC	92	92	size-run
+func_eboot_0884E79C	0884E79C	0884E858	44	44	size-run
+func_eboot_0884E7C8	0884E7C8	0884E884	276	276	size-run
+func_eboot_0884E8DC	0884E8DC	-	360		none
+func_eboot_0884EA44	0884EA44	-	2300		none
+file_has_sha1__7FileSysFUi	0884F340	-	276		none
+is_loading__7FileSysFv	0884F454	0884F510	76	76	size-run
+is_loading__7FileSysFUs	0884F4A0	0884F55C	76	76	size-run
+is_loading__7FileSysFUc	0884F4EC	0884F5A8	76	76	size-run
+func_eboot_0884F538	0884F538	0884F5F4	124	124	size-run
+func_eboot_0884F5B4	0884F5B4	0884F670	520	508	after-prev
+__dt__7FileSysFv	0884F7BC	0884F878	92	92	size-run
+__ct__7GameSysFv	0884F818	0884F8D4	312	312	size-run
+__dt__7GameSysFv	0884F950	0884FA0C	80	80	size-run
+Game_clear_ck__7GameSysFi	0884F9A0	0884FA5C	104	104	size-run
+Event_flag_set__7GameSysFUs	0884FA08	0884FAC4	56	56	size-run
+Event_flag_clear__7GameSysFUs	0884FA40	0884FAFC	60	60	size-run
+Event_flag_ck__7GameSysFUs	0884FA7C	-	316		none
+em_moto_type_ck__7GameSysFUc	0884FBB8	-	4688		none
+itemBoxSize__7GameSysFv	08850E08	-	1588		none
+method_0885143C__7GameSysFUs	0885143C	-	12		none
+method_08851448__7GameSysFUs	08851448	-	24		none
+weaponBlademasterName__7GameSysFUs	08851460	-	44		none
+weaponGunnerName__7GameSysFUs	0885148C	-	44		none
+armorHeadName__7GameSysFUs	088514B8	-	44		none
+armorChestName__7GameSysFUs	088514E4	-	44		none
+armorArmName__7GameSysFUs	08851510	-	44		none
+armorWaistName__7GameSysFUs	0885153C	-	44		none
+armorLegName__7GameSysFUs	08851568	-	576		none
+playerBodyModelId__7GameSysFii	088517A8	-	960		none
+playerHasArmorModel__7GameSysFii	08851B68	-	740		none
+GetWeaponModelID__7GameSysFi	08851E4C	-	204		none
+playerSkinId__7GameSysFi	08851F18	-	188		none
+playerClothingId__7GameSysFi	08851FD4	-	18392		none
+method_088567AC__7GameSysFUi	088567AC	08856884	40	40	mhforever
+bagQuantity__7GameSysFUs	088567D4	-	5092		none
+getItemBit__8UserDataFUs	08857BB8	-	88		none
+setItemBit__8UserDataFUs	08857C10	-	5056		none
+func_eboot_08858FD0	08858FD0	088590B0	196	196	size-run
+func_eboot_08859094	08859094	08859174	20	20	size-run
+func_eboot_088590A8	088590A8	08859188	144	144	size-run
+func_eboot_08859138	08859138	-	144		none
+func_eboot_088591C8	088591C8	-	472		none
+method_088593A0__2GeFPUiii	088593A0	-	584		none
+method_088595E8__2GeFPUiUii	088595E8	-	244		none
+ANCHOR_088596DC	088596DC	088597BC	64	64	mhforever
+write_head__2GeFv	0885971C	088597FC	16	16	size-run
+set_write_head__2GeFPUi	0885972C	0885980C	16	16	size-run
+method_0885973C__2GeFUi	0885973C	0885981C	44	44	size-run
+method_08859768__2GeFP10tmh_headeriUiUiP9GeTexture	08859768	08859848	668	668	size-run
+reset__5cacheFPvUi	08859A04	08859AE4	4756	96	after-prev
+setBagItem__11ItemManagerFUs	0885AC98	0885ACA0	8	8	size-run
+bagAdd__11ItemManagerFUss	0885ACA0	0885ACA8	552	552	size-run
+bagQuantity__11ItemManagerFUs	0885AEC8	0885AED0	88	88	size-run
+bagSpace__11ItemManagerFUs	0885AF20	0885AF28	208	208	size-run
+bagRemove__11ItemManagerFs	0885AFF0	0885AFF8	80	80	size-run
+knownMixCount__11ItemManagerFUc	0885B040	0885B048	280	280	size-run
+canMix__11ItemManagerFP6PlayerP13MixDefinitionb	0885B158	0885B160	188	188	size-run
+transportItemId__11ItemManagerFUs	0885B214	0885B21C	388	388	size-run
+isMixIngredient__11ItemManagerFsbi	0885B398	0885B3A0	536	536	size-run
+findMix__11ItemManagerFssibi	0885B5B0	0885B5B8	352	352	size-run
+getMixBit__11ItemManagerFP13MixDefinitionib	0885B710	0885B718	184	184	size-run
+getMixBit__11ItemManagerFss	0885B7C8	0885B7D0	92	92	size-run
+combine__11ItemManagerFPUcP6Playerssi	0885B824	0885B82C	436	436	size-run
+boxRemove__11ItemManagerFUss	0885B9D8	0885B9E0	288	288	size-run
+boxRemove__11ItemManagerFUssUs	0885BAF8	0885BB00	524	524	size-run
+boxFind__11ItemManagerFUs	0885BD04	0885BD0C	160	160	size-run
+mixRate__11ItemManagerFssi	0885BDA4	0885BDAC	92	92	size-run
+mixRate__11ItemManagerFP13MixDefinitioni	0885BE00	0885BE08	744	744	size-run
+setMixBit__11ItemManagerFP13MixDefinition	0885C0E8	0885C0F0	52	52	size-run
+maxMixQuantity__11ItemManagerFP13MixDefinition	0885C11C	0885C124	24	24	size-run
+nextMix__11ItemManagerFPUccPUsPUsi	0885C134	0885C13C	340	340	size-run
+boxStackQuantity__11ItemManagerFUs	0885C288	0885C290	172	172	size-run
+boxTotalQuantity__11ItemManagerFUs	0885C334	0885C33C	160	160	size-run
+boxTotalSpace__11ItemManagerFUs	0885C3D4	0885C3DC	188	188	size-run
+boxStackSpace__11ItemManagerFUs	0885C490	0885C498	232	232	size-run
+bagDefinition__11ItemManagerFi	0885C578	0885C580	60	60	size-run
+setItemBit__11ItemManagerFUs	0885C5B4	0885C5BC	16	16	size-run
+getItemBit__11ItemManagerFUs	0885C5C4	0885C5CC	16	16	size-run
+sort__FP14InventoryEntryUi	0885C5D4	0885C5DC	276	276	size-run
+isDecoration__11ItemManagerFUs	0885C6E8	0885C6F0	40	40	size-run
+mixRateColorId__FSc	0885C710	0885C718	68	68	size-run
+search__11ItemManagerFPUsiP16ItemSearchResult	0885C754	0885C75C	188	188	size-run
+convertMixId2nd__11ItemManagerFUs	0885C810	0885C818	36	36	size-run
+rarity__12EquipManagerFUcUs	0885C834	0885C83C	300	300	size-run
+name__12EquipManagerFUcUs	0885C960	0885C968	232	232	size-run
+info__12EquipManagerFP14EquipmentEntry	0885CA48	0885CA50	280	280	size-run
+armorInfo__12EquipManagerFUcs	0885CB60	0885CB68	48	48	size-run
+price__12EquipManagerFUcUs	0885CB90	0885CB98	312	312	size-run
+weaponModelType__12EquipManagerFUs	0885CCC8	0885CCD0	24	24	size-run
+weaponType__12EquipManagerFP14EquipmentEntry	0885CCE0	0885CCE8	48	48	size-run
+weaponType__12EquipManagerFUcUs	0885CD10	0885CD18	160	160	size-run
+weaponSubType__12EquipManagerFP14EquipmentEntry	0885CDB0	0885CDB8	72	72	size-run
+weaponTypeGroup__12EquipManagerFUc	0885CDF8	0885CE00	28	28	size-run
+weaponTypeFlags__12EquipManagerFUc	0885CE14	0885CE1C	28	28	size-run
+gunnerAttack__12EquipManagerFP14EquipmentEntry	0885CE30	0885CE38	356	356	size-run
+skillValue__12EquipManagerFP14EquipmentEntryUc	0885CF94	0885CF9C	408	408	size-run
+applyDecorationAdjustment__12EquipManagerFUsUc	0885D12C	0885D134	160	160	size-run
+torsoSkillValue__12EquipManagerFP6PlayerUc	0885D1CC	0885D1D4	300	300	size-run
+equipmentValue__12EquipManagerFP6PlayerUcUc	0885D2F8	0885D300	2160	2160	size-run
+elementValue__12EquipManagerFUsUsUs	0885DB68	0885DB70	96	96	size-run
+statusValue__12EquipManagerFUsUsUs	0885DBC8	0885DBD0	96	96	size-run
+armorEligibilityFlags__12EquipManagerFP14EquipmentEntry	0885DC28	0885DC30	264	264	size-run
+sellPrice__12EquipManagerFP14EquipmentEntry	0885DD30	0885DD38	100	100	size-run
+isEquippable__12EquipManagerFP14EquipmentEntry	0885DD94	0885DD9C	412	412	size-run
+weaponModelId__12EquipManagerFP14EquipmentEntry	0885DF30	0885DF38	104	104	size-run
+shopCraftingRecipeVisibility__12EquipManagerFUssUi	0885DF98	0885DFA0	676	676	size-run
+boxEquipmentIsGunnerWeapon__12EquipManagerFs	0885E23C	0885E244	44	44	size-run
+hasBowgunAttachment__12EquipManagerFsi	0885E268	0885E270	116	116	size-run
+bowgunLevel__12EquipManagerFs	0885E2DC	0885E2E4	100	100	size-run
+bowgunLevelUp__12EquipManagerFs	0885E340	0885E348	140	140	size-run
+setSilencer__12EquipManagerFsi	0885E3CC	0885E3D4	164	164	size-run
+setPowerBarrel__12EquipManagerFsi	0885E470	0885E478	176	176	size-run
+setZoomScope__12EquipManagerFsi	0885E520	0885E528	152	152	size-run
+setShield__12EquipManagerFsi	0885E5B8	0885E5C0	164	164	size-run
+bowgunLevelUpPrice__12EquipManagerFUcUsi	0885E65C	0885E664	180	180	size-run
+usedSlots__12EquipManagerFP14EquipmentEntry	0885E710	0885E718	48	48	size-run
+emptySlots__12EquipManagerFP14EquipmentEntry	0885E740	0885E748	236	236	size-run
+decorationInfo__12EquipManagerFUs	0885E82C	0885E834	68	68	size-run
+isDecorationApplicable__12EquipManagerFP14EquipmentEntryUs	0885E870	0885E878	216	216	size-run
+addDecoration__12EquipManagerFP14EquipmentEntryUs	0885E948	0885E950	56	56	size-run
+compactDecorations__12EquipManagerFP14EquipmentEntry	0885E980	0885E988	112	112	size-run
+removeDecoration__12EquipManagerFP14EquipmentEntryi	0885E9F0	0885E9F8	16	16	size-run
+copyDecorations__12EquipManagerFP14EquipmentEntryPUs	0885EA00	0885EA08	156	156	size-run
+defense__12EquipManagerFP14EquipmentEntry	0885EA9C	0885EAA4	144	144	size-run
+slots__12EquipManagerFP14EquipmentEntry	0885EB2C	0885EB34	148	148	size-run
+armorSellPrice__12EquipManagerFP14EquipmentEntry	0885EBC0	0885EBC8	300	300	size-run
+weaponSellPrice__12EquipManagerFP14EquipmentEntry	0885ECEC	0885ECF4	340	340	size-run
+decorationSellValue__12EquipManagerFP14EquipmentEntry	0885EE40	0885EE48	92	92	size-run
+equipmentEquals__12EquipManagerFP14EquipmentEntryP14EquipmentEntry	0885EE9C	0885EEA4	124	124	size-run
+maxArmorLevel__12EquipManagerFP14EquipmentEntry	0885EF18	0885EF20	328	328	size-run
+armorUpgradeTier__12EquipManagerFP14EquipmentEntry	0885F060	0885F068	300	300	size-run
+armorUpgradePrice__12EquipManagerFP14EquipmentEntry	0885F18C	0885F194	252	252	size-run
+setRecipeFlag__12EquipManagerFUcUsUc	0885F288	0885F290	196	196	size-run
+checkRecipeFlag__12EquipManagerFUcUsUc	0885F34C	0885F354	224	224	size-run
+clearAllRecipeNewFlags__12EquipManagerFv	0885F42C	0885F434	928	928	size-run
+dualWeaponAttributeId__12EquipManagerFP14EquipmentEntry	0885F7CC	0885F7D4	88	88	size-run
+dualWeaponAttribute__12EquipManagerFi	0885F824	0885F82C	28	28	size-run
+func_eboot_0885F840	0885F840	0885F848	160	160	size-run
+func_eboot_0885F8E0	0885F8E0	0885F8E8	64	64	size-run
+func_eboot_0885F920__5JointFP5JointUi	0885F920	0885F928	120	120	size-run
+func_eboot_0885F998	0885F998	0885F9A0	108	108	size-run
+func_eboot_0885FA04	0885FA04	0885FA0C	328	328	size-run
+func_eboot_0885FB4C	0885FB4C	0885FB54	96	96	size-run
+func_eboot_0885FBAC	0885FBAC	0885FBB4	64	64	size-run
+func_eboot_0885FBEC	0885FBEC	0885FBF4	168	168	size-run
+func_eboot_0885FC94	0885FC94	0885FC9C	424	424	size-run
+func_eboot_0885FE3C	0885FE3C	0885FE44	280	280	size-run
+func_eboot_0885FF54	0885FF54	0885FF5C	96	96	size-run
+func_eboot_0885FFB4__5JointFP14ScePspFVector4iff	0885FFB4	0885FFBC	160	160	size-run
+flGetHierarchyData2__5JointFPv	08860054	0886005C	512	512	size-run
+func_eboot_08860254	08860254	0886025C	204	204	size-run
+update__5JointFP14ScePspFMatrix4P14ScePspFMatrix4fff	08860320	08860328	532	532	size-run
+flInitPostureHierarchySISub__5JointFP14ScePspFMatrix4	08860534	0886053C	268	268	size-run
+func_eboot_08860640	08860640	08860648	136	136	size-run
+func_eboot_088606C8	088606C8	088606D0	16	16	size-run
+func_eboot_088606D8	088606D8	088606E0	40	40	size-run
+func_eboot_08860700	08860700	08860708	8	8	size-run
+__dt__5JointFv	08860708	08860710	72	72	size-run
+__nw__5JointFUiPv	08860750	08860758	8	8	size-run
+__dl__5JointFPv	08860758	08860760	8	8	size-run
+__ct__12LightManagerFv	08860760	08860768	64	64	size-run
+__dt__12LightManagerFv	088607A0	088607A8	80	80	size-run
+method_088607F0__12LightManagerFv	088607F0	088607F8	80	80	size-run
+method_08860840__12LightManagerFP10light_datasUs	08860840	08860848	444	444	size-run
+method_088609FC__12LightManagerFs	088609FC	08860A04	116	116	size-run
+method_08860A70__12LightManagerFP7ObjBase	08860A70	08860A78	172	172	size-run
+method_08860B1C__12LightManagerFP6Player	08860B1C	08860B24	304	304	size-run
+method_08860C4C__12LightManagerFv	08860C4C	08860C54	92	92	size-run
+method_08860CA8__12LightManagerFP7ObjBasei	08860CA8	08860CB0	528	528	size-run
+method_08860EB8__12LightManagerFP7ObjBase	08860EB8	08860EC0	708	708	size-run
+method_0886117C__12LightManagerFSc	0886117C	08861184	856	856	size-run
+__ct__9ModelBaseFv	088614D4	088614DC	192	192	size-run
+__dt__9HierarchyFv	08861594	0886159C	72	72	size-run
+__dt__4DrawFv	088615DC	088615E4	32	32	size-run
+__dt__9ModelBaseFv	088615FC	08861604	120	120	size-run
+draw__9ModelBaseFv	08861674	-	24		none
+draw__3pmoFP9HierarchyP3tmhP14ScePspFMatrix4	0886168C	-	136		none
+drawMesh__3pmoFP9HierarchyP3tmhUc	08861714	0886171C	1376	1376	size-run
+draw_alpha__3pmoFP3tmhP14ScePspFMatrix4UiUiUc	08861C74	08861C7C	256	256	size-run
+draw_rgba8888__3pmoFP3tmhP14ScePspFMatrix4UiUiUi	08861D74	08861D7C	288	288	size-run
+world_matrix__FP14ScePspFVector3P14ScePspFVector3P14ScePspFVector3iP14ScePspFMatrix4	08861E94	08861E9C	1208	1208	size-run
+emit_world_model__FP14ScePspFMatrix4P14ScePspFVector4	0886234C	08862354	136	136	size-run
+bind__3pmoFPvP10pmo_headerP13pmo_mesh_data	088623D4	088623DC	308	308	size-run
+bind_pmo__9ModelBaseFPvP10pmo_headerP13pmo_mesh_data	08862508	08862510	8	8	size-run
+bind__3tmhFPvP10tmh_headerUc	08862510	08862518	440	440	size-run
+bind_tmh__9ModelBaseFPvP10tmh_header	088626C8	088626D0	12	12	size-run
+__dl__9ModelBaseFPv	088626D4	088626DC	8	8	size-run
+reset_transform__9ModelBaseFv	088626DC	088626E4	44	44	size-run
+mesh_data__10pmo_headerFv	08862708	08862710	12	12	size-run
+mesh_data_size__10pmo_headerFv	08862714	0886271C	16	16	size-run
+mesh_header__10pmo_headerFUi	08862724	0886272C	28	28	size-run
+mesh_material_count__10pmo_headerFUi	08862740	08862748	32	32	size-run
+material_remap__10pmo_headerFUiUi	08862760	08862768	68	68	size-run
+material_count__10pmo_headerFv	088627A4	088627AC	8	8	size-run
+tristrip_header__10pmo_headerFUiUi	088627AC	088627B4	76	76	size-run
+set_mesh_color__3pmoFUsUcUcUc	088627F8	08862800	476	476	size-run
+set_mesh_shadow_color__3pmoFUsUcUcUc	088629D4	088629DC	476	476	size-run
+set_mesh_alpha__3pmoFUsUc	08862BB0	08862BB8	380	380	size-run
+set_mesh_blend_mode__3pmoFUsUc	08862D2C	08862D34	120	120	size-run
+set_mesh_lighting__3pmoFUsb	08862DA4	08862DAC	84	84	size-run
+set_mesh_fog__3pmoFUsb	08862DF8	08862E00	84	84	size-run
+mesh_lighting__3pmoFUi	08862E4C	08862E54	16	16	size-run
+emit__17pmo_mesh_lightingFv	08862E5C	08862E64	380	380	size-run
+spline__Ffffffff	08862FD8	08862FE0	240	240	size-run
+func_eboot_088630C8	088630C8	088630D0	200	200	size-run
+func_eboot_08863190	08863190	08863198	564	320	after-prev
+func_eboot_088633C4	088633C4	088633CC	640	640	size-run
+func_eboot_08863644	08863644	0886364C	28	28	size-run
+func_eboot_08863660	08863660	08863668	348	348	size-run
+func_eboot_088637BC	088637BC	088637C4	940	940	size-run
+func_eboot_08863B68	08863B68	08863B70	488	488	size-run
+func_eboot_08863D50	08863D50	08863D58	156	156	size-run
+func_eboot_08863DEC	08863DEC	08863DF4	124	124	size-run
+func_eboot_08863E68	08863E68	08863E70	648	648	size-run
+method_088640F0__9HierarchyFifff	088640F0	088640F8	200	200	size-run
+method_088641B8__9HierarchyFv	088641B8	088641C0	92	92	size-run
+func_eboot_08864214	08864214	0886421C	32	32	size-run
+func_eboot_08864234	08864234	0886423C	192	192	size-run
+method_088642F4__9HierarchyFv	088642F4	088642FC	76	76	size-run
+func_eboot_08864340	08864340	08864348	192	192	size-run
+func_eboot_08864400	08864400	08864408	56	56	size-run
+__ct__7ObjBaseFv	08864438	08864440	168	168	size-run
+__dt__7ObjBaseFv	088644E0	088644E8	92	92	size-run
+__nw__7ObjBaseFUiPv	0886453C	08864544	8	8	size-run
+__dl__7ObjBaseFPv	08864544	0886454C	8	8	size-run
+vtable_0x10__7ObjBaseFv	0886454C	08864554	224	224	size-run
+vtable_0x14__7ObjBaseFv	0886462C	08864634	112	112	size-run
+vtable_0x18__7ObjBaseFv	0886469C	088646A4	8	8	size-run
+vtable_0x1C__7ObjBaseFv	088646A4	088646AC	8	8	size-run
+draw__7ObjBaseFv	088646AC	088646B4	60	60	size-run
+drawWeight__3pmoFP9HierarchyP3tmhP14ScePspFMatrix4	088646E8	088646F0	140	140	size-run
+drawWeightMesh__3pmoFP9HierarchyP3tmhi	08864774	0886477C	2248	2248	size-run
+func_eboot_0886503C	0886503C	08865044	528	528	size-run
+vtable_0x20__7ObjBaseFv	0886524C	08865254	136	136	size-run
+func_eboot_088652D4	088652D4	088652DC	244	244	size-run
+func_eboot_088653C8	088653C8	088653D0	176	176	size-run
+func_eboot_08865478	08865478	08865480	176	176	size-run
+func_eboot_08865528	08865528	08865530	176	176	size-run
+func_eboot_088655D8	088655D8	088655E0	104	24	after-prev
+func_eboot_08865640	08865640	08865648	260	260	size-run
+vtable_0x24__7ObjBaseFv	08865744	0886574C	196	196	size-run
+vtable_0x28__7ObjBaseFv	08865808	08865810	292	292	size-run
+func_eboot_0886592C	0886592C	08865934	240	240	size-run
+vtable_0x3C__7ObjBaseFv	08865A1C	08865A24	8	8	size-run
+hit_stop_calc__7ObjBaseFv	08865A24	08865A2C	56	56	size-run
+pl_flag_set__7ObjBaseFUi	08865A5C	08865A64	56	56	size-run
+pl_flag_clr__7ObjBaseFUi	08865A94	08865A9C	64	64	size-run
+method_08865AD4__7ObjBaseFUsii	08865AD4	08865ADC	208	208	size-run
+Pl_stg_ck__7ObjBaseFv	08865BA4	08865BAC	36	36	size-run
+World_calc__7ObjBaseFv	08865BC8	08865BD0	92	92	size-run
+World_calc2__7ObjBaseFP14ScePspFVector4UsP14ScePspFVector4	08865C24	08865C2C	92	92	size-run
+pl_flag_ck__7ObjBaseFUi	08865C80	08865C88	48	48	size-run
+act_ck__7ObjBaseFUcUc	08865CB0	08865CB8	52	52	size-run
+action_timer_calc__7ObjBaseFs	08865CE4	08865CEC	104	104	size-run
+em_wall_bit_set__7ObjBaseFv	08865D4C	08865D54	48	48	size-run
+method_08865D7C__7ObjBaseFv	08865D7C	08865D84	56	56	size-run
+vtable_0x30__7ObjBaseFv	08865DB4	08865DBC	8	8	size-run
+vtable_0x34__7ObjBaseFPfPf	08865DBC	08865DC4	16	16	size-run
+rate_g_calc__7ObjBaseFs	08865DCC	08865DD4	108	108	size-run
+func_eboot_08865E38	08865E38	08865E40	36	36	size-run
+func_eboot_08865E5C	08865E5C	08865E64	20	20	size-run
+func_eboot_08865E70	08865E70	08865E78	28	28	size-run
+func_eboot_08865E8C	08865E8C	08865E94	44	44	size-run
+vtable_0x2C__7ObjBaseFv	08865EB8	08865EC0	100	100	size-run
+get_joint_pos__9ModelBaseFP14ScePspFVector4s	08865F1C	08865F24	68	68	size-run
+get_joint_wmat__9ModelBaseFs	08865F60	08865F68	36	36	size-run
+func_eboot_08865F84	08865F84	08865F8C	196	196	size-run
+func_eboot_08866048	08866048	08866050	564	564	size-run
+func_eboot_0886627C	0886627C	08866284	52	52	size-run
+__ct__10ObjManagerFv	088662B0	088662B8	496	496	size-run
+__dt__10ObjManagerFv	088664A0	088664A8	80	80	size-run
+reset__10ObjManagerFv	088664F0	088664F8	176	176	size-run
+clear__10ObjManagerFv	088665A0	088665A8	268	268	size-run
+call_vtable_0x14__10ObjManagerFi	088666AC	088666B4	84	84	size-run
+registerObjDraw__10ObjManagerFi	08866700	08866708	132	132	size-run
+setFixMemoryMap__10ObjManagerFPQ210ObjManager8MapEntry	08866784	0886678C	216	216	size-run
+clearFixMemoryMap__10ObjManagerFv	0886685C	08866864	184	184	size-run
+setFloatMemoryMap__10ObjManagerFPQ210ObjManager8MapEntry	08866914	0886691C	216	216	size-run
+clearFloatMemoryMap__10ObjManagerFv	088669EC	088669F4	184	184	size-run
+reserveFixMemory__10ObjManagerFUiUi	08866AA4	08866AAC	176	176	size-run
+allocateFixMemory__10ObjManagerFUi	08866B54	08866B5C	48	48	size-run
+getPlayerFixVram__10ObjManagerFii	08866B84	08866B8C	72	72	size-run
+allocateFloatMemory__10ObjManagerFUi	08866BCC	08866BD4	48	48	size-run
+reserveFloatMemory__10ObjManagerFUiUi	08866BFC	08866C04	180	180	size-run
+releaseFixMemory__10ObjManagerFv	08866CB0	08866CB8	136	136	size-run
+releaseFloatMemory__10ObjManagerFv	08866D38	08866D40	136	136	size-run
+isEditPlayerModelLoaded__10ObjManagerFUcUc	08866DC0	08866DC8	72	72	size-run
+acquirePlayerModel__10ObjManagerFUcUcUcUsUcii	08866E08	08866E10	348	348	size-run
+acquirePlayerWeapon__10ObjManagerFUcUs	08866F64	08866F6C	68	68	size-run
+acquirePlayerSkin__10ObjManagerFUciUs	08866FA8	08866FB0	88	88	size-run
+releasePlayerModel__10ObjManagerFUci	08867000	08867008	24	24	size-run
+releasePlayerSkin__10ObjManagerFUc	08867018	08867020	20	20	size-run
+releasePlayerWeapon__10ObjManagerFUc	0886702C	-	20		none
+func_eboot_08867040	08867040	-	16		none
+func_eboot_08867050	08867050	-	520		none
+func_eboot_08867258	08867258	-	364		none
+loadFile__10ObjManagerFiUs	088673C4	-	496		none
+func_eboot_088675B4	088675B4	-	284		none
+func_eboot_088676D0	088676D0	088676D8	452	452	size-run
+func_eboot_08867894	08867894	0886789C	664	664	size-run
+func_eboot_08867B2C	08867B2C	08867B34	476	476	size-run
+func_eboot_08867D08	08867D08	08867D10	440	440	size-run
+bindPlayerModels__10ObjManagerFP6PlayerUc	08867EC0	08867EC8	108	108	size-run
+func_eboot_08867F2C	08867F2C	08867F34	768	768	size-run
+bindPlayerWeapon__10ObjManagerFP6PlayerUc	0886822C	08868234	612	612	size-run
+clearModel__10ObjManagerFP6Player	08868490	08868498	480	480	size-run
+func_eboot_08868670	08868670	08868678	8	8	size-run
+clearWeapon__10ObjManagerFP6Player	08868678	08868680	248	248	size-run
+func_eboot_08868770	08868770	08868778	336	336	size-run
+func_eboot_088688C0	088688C0	088688C8	160	160	size-run
+func_eboot_08868960	08868960	08868968	140	140	size-run
+initialize__3OskFv	088689EC	088689F4	8	8	size-run
+initializeLanguage__3OskFv	088689F4	088689FC	368	368	size-run
+update__3OskFv	08868B64	08868B6C	152	152	size-run
+input__3OskFUcPUsPUsPUsUii	08868BFC	08868C04	228	228	size-run
+initializeParams__3OskFUcPUsPUsPUsUii	08868CE0	08868CE8	364	364	size-run
+finish__3OskFv	08868E4C	08868E54	184	184	size-run
+initialize__3PadFv	08868F04	08868F0C	68	68	size-run
+update__3PadFv	08868F48	08868F50	1568	1236	after-prev
+ANCHOR_08869568	08869568	08869570	10680	132	mhforever
+Quest_em_serch__5QuestFPUc	0886BF20	-	21788		none
+func_eboot_0887143C	0887143C	-	60612		none
+__ct__5SoundFv	08880100	-	156		none
+__dt__5SoundFv	0888019C	-	1496		none
+loadPlayerSeBank__5SoundFiPUsPUsii	08880774	-	3840		none
+load_busy_ck__5SoundFv	08881674	-	20284		none
+cam_init__9SubCameraFUc	088865B0	088868AC	640	640	size-run
+cam_sub__9SubCameraFv	08886830	08886B2C	60	60	size-run
+cam_init_sub_std__9SubCameraFv	0888686C	08886B68	744	744	size-run
+cam_sub_std__9SubCameraFv	08886B54	08886E50	5480	5480	size-run
+cam_init_sub_gunner__9SubCameraFv	088880BC	088883B8	8	8	size-run
+cam_sub_gunner__9SubCameraFv	088880C4	088883C0	1988	1988	size-run
+cam_init_sub_stg__9SubCameraFv	08888888	-	20		none
+cam_sub_stg__9SubCameraFv	0888889C	-	4344		none
+cam_init_sub_pchngr__9SubCameraFv	08889994	08889C90	28	28	size-run
+cam_sub_pchngr__9SubCameraFv	088899B0	08889CAC	1208	1208	size-run
+cam_init_sub_playerEX__9SubCameraFv	08889E68	0888A164	44	44	size-run
+cam_sub_playerEX__9SubCameraFv	08889E94	0888A190	64	64	size-run
+cam_init_sub_demo__9SubCameraFv	08889ED4	0888A1D0	44	44	size-run
+cam_sub_demo__9SubCameraFv	08889F00	0888A1FC	308	308	size-run
+CamRailMove__9SubCameraFP14ScePspFVector4b	0888A034	0888A330	88	88	size-run
+cam_rail_move_sub__9SubCameraFP15CameraRailPointP20CameraRailDefinitionif	0888A08C	0888A388	276	276	size-run
+cam_rail_move_0__9SubCameraFP15CameraRailPointP20CameraRailDefinitionP14ScePspFVector4	0888A1A0	0888A49C	156	156	size-run
+cam_rail_move__9SubCameraFP15CameraRailPointP20CameraRailDefinitionP14ScePspFVector4	0888A23C	0888A538	304	304	size-run
+cam_plEX_fishing__9SubCameraFP17FishingCameraData	0888A36C	0888A668	212	212	size-run
+fish_cam_sub__9SubCameraFP17FishingCameraData	0888A440	0888A73C	388	388	size-run
+cam_plEX_zoom__9SubCameraFP14ZoomCameraData	0888A5C4	0888A8C0	1704	1704	size-run
+zoom_cam_rate__9SubCameraFssUc	0888AC6C	0888AF68	132	132	size-run
+point_camera__9SubCameraFv	0888ACF0	0888AFEC	468	468	size-run
+point_cam_sub__9SubCameraFv	0888AEC4	0888B1C0	1088	1088	size-run
+CamRailPoint__9SubCameraFP14ScePspFVector4P14ScePspFMatrix4f	0888B304	0888B600	172	172	size-run
+GetRailTarget__9SubCameraFP14ScePspFVector4P13CameraAreaCnfP14ScePspFVector4	0888B3B0	0888B6AC	336	336	size-run
+GetRailCamPos__9SubCameraFP14ScePspFVector4P13CameraAreaCnf	0888B500	0888B7FC	136	136	size-run
+GetNearSection__9SubCameraFP20CameraRailDefinitionP14ScePspFVector4	0888B588	0888B884	272	272	size-run
+GetNearPoint__9SubCameraFP15CameraRailPointP20CameraRailDefinitionP14ScePspFVector4	0888B698	0888B994	428	428	size-run
+get_near_point_sub__9SubCameraFP15CameraRailPointP14ScePspFVector4Pfi	0888B844	0888BB40	256	256	size-run
+GetOrthogonalPoint__9SubCameraFPfP14ScePspFMatrix4P14ScePspFVector4i	0888B944	0888BC40	1620	1620	size-run
+ZoomRateCalc__9SubCameraFP13CameraAreaCnff	0888BF98	0888C294	132	132	size-run
+ZoomBaseAngleRail__9SubCameraFP20CameraRailDefinitionif	0888C01C	0888C318	44	44	size-run
+RollAngleRail__9SubCameraFP20CameraRailDefinitionif	0888C048	0888C344	104	104	size-run
+Spline__9SubCameraFP14ScePspFVector4i	0888C0B0	0888C3AC	1000	1000	size-run
+tri_diag__9SubCameraFPfPfPfPfPfi	0888C498	0888C794	612	612	size-run
+ex_ev_camera__9SubCameraFv	0888C6FC	0888C9F8	536	536	size-run
+ex_ev_cam_sub__9SubCameraFv	0888C914	0888CC10	1012	1012	size-run
+std_cam_sw_set_sub__9SubCameraFv	0888CD08	0888D004	164	164	size-run
+GetPanTarget__9SubCameraFP14ScePspFVector4P13CameraAreaCnf	0888CDAC	0888D0A8	276	276	size-run
+func_eboot_0888CEC0__9SubCameraFv	0888CEC0	0888D1BC	248	248	size-run
+func_eboot_0888CFB8__9SubCameraFv	0888CFB8	0888D2B4	184	184	size-run
+kabegiwa_cam_chk__9SubCameraFv	0888D070	0888D36C	660	660	size-run
+Manual_cam_chk__9SubCameraFv	0888D304	0888D600	264	264	size-run
+Fishing_cam_chk__9SubCameraFv	0888D40C	0888D708	44	44	size-run
+pl_falldown_status__9SubCameraFv	0888D438	0888D734	340	340	size-run
+PachiTypeCheck__9SubCameraFv	0888D58C	0888D888	208	208	size-run
+pachinger_mat__9SubCameraFP14ScePspFMatrix4iiP14ScePspFVector4	0888D65C	0888D958	264	264	size-run
+DKAS__9SubCameraFP7ComplexPf	0888D764	0888DA60	692	692	size-run
+Cardano__9SubCameraFPfPf	0888DA18	0888DD14	1204	1204	size-run
+vInnerProductXYZ__9SubCameraFP14ScePspFVector4P14ScePspFVector4	0888DECC	0888E1C8	48	48	size-run
+vInnerProductXZ__9SubCameraFP14ScePspFVector4P14ScePspFVector4	0888DEFC	0888E1F8	32	32	size-run
+get_em_local__9SubCameraFv	0888DF1C	0888E218	116	116	size-run
+get_angle__9SubCameraFP11CameraAngle	0888DF90	0888E28C	152	152	size-run
+Camera_hokan_start__9SubCameraFi	0888E028	0888E324	44	44	size-run
+Camera_hokan_chk__9SubCameraFP13CameraAreaCnf	0888E054	0888E350	140	140	size-run
+Camera_hokan_sub__9SubCameraFv	0888E0E0	0888E3DC	184	184	size-run
+Cam_senkai_chk__9SubCameraFv	0888E198	0888E494	292	292	size-run
+cmGetGroundHit__9SubCameraFP14ScePspFVector4P6Player	0888E2BC	0888E5B8	124	124	size-run
+SenkaiChousei__9SubCameraFUifff	0888E338	0888E634	340	340	size-run
+cmd_set_pos__9SubCameraFP14ScePspFVector4P13CameraCommand	0888E48C	0888E788	352	352	size-run
+cmd_set_tar__9SubCameraFP14ScePspFVector4P13CameraCommand	0888E5EC	0888E8E8	348	348	size-run
+cmd_copy__9SubCameraFi	0888E748	0888EA44	180	180	size-run
+cmd_cam_move__9SubCameraFP13CameraCommand	0888E7FC	0888EAF8	2984	2984	size-run
+Pl_OoS_Adj__9SubCameraFv	0888F3A4	0888F6A0	1068	1068	size-run
+posa_sphere_make__9SubCameraFP14ScePspFVector4	0888F7D0	0888FACC	264	264	size-run
+sdc_flag_set__9SubCameraFv	0888F8D8	0888FBD4	272	272	size-run
+pl_approaching_wall_chk__9SubCameraFv	0888F9E8	0888FCE4	84	84	size-run
+run__6SystemFv	0888FA3C	-	912		none
+next_index__6SystemFUi	0888FDCC	-	128		none
+ANCHOR_0888FE4C	0888FE4C	08890144	180	156	mhforever
+ANCHOR_0888FF00	0888FF00	088901F8	140	140	mhforever
+ANCHOR_0888FF8C	0888FF8C	08890284	780	36	mhforever
+initialize__10SystemFontFv	08890298	088907D8	292	292	size-run
+initializeVram__10SystemFontFv	088903BC	088908FC	572	572	size-run
+initializeGlyphIndex__10SystemFontFv	088905F8	08890B38	132	132	size-run
+clear__10SystemFontFv	0889067C	08890BBC	216	216	size-run
+setColor__10SystemFontFiUiUi	08890754	08890C94	76	76	size-run
+initializeColors__10SystemFontFv	088907A0	08890CE0	176	176	size-run
+addColor__10SystemFontFUi	08890850	08890D90	88	88	size-run
+setFontSize__10SystemFontFUcUc	088908A8	08890DE8	20	20	size-run
+setCursor__10SystemFontFss	088908BC	08890DFC	12	12	size-run
+setLayer__10SystemFontFSc	088908C8	08890E08	48	48	size-run
+setFontColor__10SystemFontFSc	088908F8	08890E38	8	8	size-run
+setLineSpacing__10SystemFontFUc	08890900	08890E40	8	8	size-run
+halfWidths__10SystemFontFPUc	08890908	08890E48	140	140	size-run
+lineHalfWidths__10SystemFontFPUc	08890994	08890ED4	148	148	size-run
+strlen__10SystemFontFPc	08890A28	08890F68	8	8	size-run
+halfWidthsX__10SystemFontFPc	08890A30	08890F70	260	260	size-run
+lineHalfWidthsX__10SystemFontFPc	08890B34	08891074	300	300	size-run
+print__10SystemFontFPUs	08890C60	088911A0	284	284	size-run
+print__10SystemFontFssPUs	08890D7C	088912BC	60	60	size-run
+print__10SystemFontFssScPUs	08890DB8	088912F8	84	84	size-run
+printfUtf8__10SystemFontFPce	08890E0C	0889134C	296	296	size-run
+printfUtf8__10SystemFontFssPce	08890F34	08891474	316	316	size-run
+printfUtf8__10SystemFontFssScPce	08891070	088915B0	336	336	size-run
+printfSJIS__10SystemFontFssPce	088911C0	08891700	316	316	size-run
+printfSJIS__10SystemFontFssScPce	088912FC	0889183C	336	336	size-run
+printShadowUtf8__10SystemFontFssScScPUcss	0889144C	0889198C	156	156	size-run
+drawLayer__10SystemFontFSc	088914E8	08891A28	236	236	size-run
+draw__10SystemFontFv	088915D4	08891B14	72	72	size-run
+widthUtf8__10SystemFontFPUc	0889161C	08891B5C	108	108	size-run
+asciiToFullWidthUtf8__10SystemFontFPcPc	08891688	08891BC8	388	388	size-run
+asciiToFullWidthSJIS__10SystemFontFPcPc	0889180C	08891D4C	192	192	size-run
+loadResidentGlyphsSJIS__10SystemFontFPc	088918CC	08891E0C	272	272	size-run
+characterCountUtf8__10SystemFontFPc	088919DC	08891F1C	108	108	size-run
+characterCountSJIS__10SystemFontFPc	08891A48	08891F88	124	124	size-run
+printfUtf8x__10SystemFontFPce	08891AC4	08892004	164	164	size-run
+printfUtf8x__10SystemFontFssPce	08891B68	088920A8	160	160	size-run
+printfUtf8x__10SystemFontFssScPce	08891C08	08892148	180	180	size-run
+printTextUtf8x__10SystemFontFsPUc	08891CBC	088921FC	1292	1292	size-run
+nthCharacterUtf8x__10SystemFontFsPcPcPPc	088921C8	08892708	896	896	size-run
+drawBtnIcon__10SystemFontFP4IconUcUi	08892548	08892A88	1012	1012	size-run
+initializeFont__10SystemFontFv	0889293C	08892E7C	156	156	size-run
+fontAlloc__FPvi	088929D8	08892F18	112	112	size-run
+fontFree__FPvPv	08892A48	08892F88	40	40	size-run
+beforeDrawGlyphs__10SystemFontFv	08892A70	08892FB0	240	240	size-run
+afterDrawIcons__10SystemFontFv	08892B60	088930A0	8	8	size-run
+markUsedGlyphs__10SystemFontFv	08892B68	088930A8	240	240	size-run
+markUsedGlyph__10SystemFontFUs	08892C58	08893198	272	272	size-run
+allocateCacheIndex__10SystemFontFv	08892D68	088932A8	232	232	size-run
+loadGlyphs__10SystemFontFv	08892E50	08893390	180	180	size-run
+loadGlyph__10SystemFontFUsiii	08892F04	08893444	812	824	order
+drawGlyphRun__10SystemFontFP8GlyphRun	08893230	0889377C	280	280	size-run
+drawGlyph__10SystemFontFUsiP8GlyphRun	08893348	08893894	984	984	size-run
+vsnprintf__10SystemFontFPciPcPcUc	08893720	08893C6C	2792	2792	size-run
+decode__10SystemFontFPUcUc	08894208	08894754	288	288	size-run
+isHalfWidth__10SystemFontFUs	08894328	08894874	260	276	order
+currentRenderGroup__10SystemFontFv	0889442C	08894988	100	100	size-run
+updateGlowingFontColor__10SystemFontFv	08894490	088949EC	276	276	size-run
+cacheCommonGlyphs__10SystemFontFv	088945A4	08894B00	12	12	size-run
+parseCommand__10SystemFontFPcPssUc	088945B0	08894B0C	984	984	size-run
+copySubstitution__10SystemFontFPcsUc	08894988	-	240		none
+nthCharacter__10SystemFontFsPcPPcUc	08894A78	-	676		none
+addIcon__10SystemFontFssUsScs	08894D1C	-	108		none
+glyphAdvance__10SystemFontFUsiUc	08894D88	-	64		none
+isAccentedUpper__10SystemFontFUs	08894DC8	-	7868		none
+update__8TaskBaseFv	08896C84	088971A0	80	80	size-run
+is_overlay_loaded__8TaskBaseFv	08896CD4	088971F0	160	160	size-run
+__nw__8TaskBaseFUiPv	08896D74	08897290	8	8	size-run
+__dl__8TaskBaseFPv	08896D7C	-	9956		none
+vadd_q	08899460	-	4736		none
+sceVfpuQuaternionToMatrix	0889A6E0	-	1412		none
+sceVfpuQuaternionFromRotate	0889AC64	08897DE0	60	60	size-run
+main	0889ACA0	08897E1C	64	64	size-run
+__dt__13GlobalFileSysFv	0889ACE0	08897E5C	124	124	size-run
+__dt__6SystemFv	0889AD5C	08897ED8	1144	1144	size-run
+__ct__11MemoryStickFv	0889B1D4	08898350	16	16	size-run
+__ct__6EvdemoFv	0889B1E4	08898360	16	16	size-run
+__ct__12EquipManagerFv	0889B1F4	08898370	16	16	order+size
+__ct__11ItemManagerFv	0889B204	08898380	16	16	order+size
+__ct__11ResultCheckFv	0889B214	08898390	16	16	size-run
+__ct__5QuestFv	0889B224	088983A0	16	16	size-run
+__ct__8QuestNetFv	0889B234	088983B0	20	20	size-run
+__ct__8LobbyNetFv	0889B248	088983C4	20	20	size-run
+__ct__3NetFv	0889B25C	088983D8	16	16	size-run
+__ct__3OskFv	0889B26C	088983E8	20	20	size-run
+__ct__3CCCFv	0889B280	088983FC	16	16	size-run
+__ct__10SystemFontFv	0889B290	0889840C	16	16	size-run
+__ct__11VramManagerFv	0889B2A0	0889841C	16	16	size-run
+__ct__13GlobalFileSysFv	0889B2B0	0889842C	52	52	size-run
+__dt__11FileSysBaseFv	0889B2E4	08898460	72	72	size-run
+__ct__3PadFv	0889B32C	088984A8	16	16	size-run
+__ct__11TaskManagerFv	0889B33C	088984B8	88	88	size-run
+__ct__2GeFv	0889B394	08898510	16	16	size-run
+__ct__37NoInlineConstructorSingleton<6System>Fv	0889B3A4	-	372		none
+alloc__15ResourceManagerFiUi	0889B518	-	180		none
+free_all__15ResourceManagerFi	0889B5CC	-	140		none
+free__15ResourceManagerFPv	0889B658	-	196		none
+find__15ResourceManagerFi	0889B71C	-	129988		none
+initialize__11FileSysBaseFv	088BB2E0	088B8548	132	132	size-run
+clear__11FileSysBaseFv	088BB364	088B85CC	44	44	size-run
+complete_one__11FileSysBaseFv	088BB390	088B85F8	44	44	size-run
+is_loading__11FileSysBaseFv	088BB3BC	088B8624	24	24	size-run
+is_loading__11FileSysBaseFUs	088BB3D4	088B863C	76	76	size-run
+is_loading__11FileSysBaseFUc	088BB420	088B8688	76	76	size-run
+unload_module__11FileSysBaseFi	088BB46C	088B86D4	72	72	size-run
+cancel_all__11FileSysBaseFv	088BB4B4	088B871C	148	148	size-run
+update_ringbuf__11FileSysBaseFUc	088BB548	088B87B0	328	328	size-run
+cancel__11FileSysBaseFi	088BB690	088B88F8	176	176	size-run
+count__10pac_headerFv	088BB740	088B89A8	8	8	size-run
+data__10pac_headerFi	088BB748	088B89B0	92	92	size-run
+size__10pac_headerFi	088BB7A4	088B8A0C	76	76	size-run
+draw_loading_screen_impl__11FileSysBaseFv	088BB7F0	088B8A58	3200	3200	size-run
+set_flags__11FileSysBaseFiUi	088BC470	088B96D8	200	200	size-run
+clear_flags__11FileSysBaseFv	088BC538	088B97A0	38216	28	after-prev
+__ct__12StageManagerFv	088C5A80	088C3138	72	72	size-run
+__dt__12StageManagerFv	088C5AC8	088C3180	80	80	size-run
+reset__12StageManagerFv	088C5B18	088C31D0	192	192	size-run
+unload__12StageManagerFv	088C5BD8	088C3290	88	88	size-run
+moveStage__12StageManagerFv	088C5C30	088C32E8	60	60	size-run
+enqueueStage__12StageManagerFv	088C5C6C	088C3324	64	64	size-run
+enqueueSet__12StageManagerFv	088C5CAC	088C3364	124	124	size-run
+enqueue__15StageEffectBaseFv	088C5D28	088C33E0	8	8	size-run
+moveSet__12StageManagerFv	088C5D30	088C33E8	120	120	size-run
+call_ptmf__15StageEffectBaseFv	088C5DA8	088C3460	60	60	size-run
+freeSet__12StageManagerFv	088C5DE4	088C349C	128	128	size-run
+__dt__15StageEffectBaseFv	088C5E64	088C351C	48	48	size-run
+Set00_set__12StageManagerFP11prop_params	088C5E94	088C354C	244	244	size-run
+Set01_set__12StageManagerFP11prop_paramsUi	088C5F88	088C3640	264	264	size-run
+Set02_set__12StageManagerFP11prop_paramsUi	088C6090	088C3748	264	264	size-run
+Set03_set__12StageManagerFP11prop_params	088C6198	088C3850	248	248	size-run
+Set04_set__12StageManagerFP11prop_paramsUiUsUsUiUs	088C6290	088C3948	284	284	size-run
+Set05_set__12StageManagerFP11prop_params	088C63AC	088C3A64	248	248	size-run
+Set06_set__12StageManagerFP11prop_params	088C64A4	088C3B5C	248	248	size-run
+Set07_set__12StageManagerFiP11prop_paramsUiUiUcUsUsUsUiUi	088C659C	088C3C54	404	404	size-run
+Set08_set__12StageManagerFP11prop_paramsi	088C6730	088C3DE8	304	304	size-run
+Set09_set__12StageManagerFP11prop_params	088C6860	088C3F18	248	248	size-run
+Set10_set__12StageManagerFP11prop_params	088C6958	088C4010	248	248	size-run
+Set11_set__12StageManagerFP11prop_params	088C6A50	088C4108	248	248	size-run
+Set12_set__12StageManagerFP11prop_paramsUiUiUiPUiUsUiUiUiUs	088C6B48	088C4200	348	348	size-run
+Set13_set__12StageManagerFP11prop_params	088C6CA4	088C435C	248	248	size-run
+Set14_set__12StageManagerFP11prop_params	088C6D9C	088C4454	248	248	size-run
+Set15_set__12StageManagerFP11prop_params	088C6E94	088C454C	248	248	size-run
+Set16_set__12StageManagerFP11prop_params	088C6F8C	088C4644	248	248	size-run
+Set17_set__12StageManagerFP11prop_paramsUi	088C7084	088C473C	264	264	size-run
+Set18_set__12StageManagerFP17StageEffect18Data	088C718C	088C4844	248	248	size-run
+Set19_set__12StageManagerFUiP14ScePspFVector4UiUiUcUsi	088C7284	088C493C	384	384	size-run
+Set20_set__12StageManagerFUc	088C7404	088C4ABC	248	248	size-run
+Set21_set__12StageManagerFP11prop_params	088C74FC	088C4BB4	248	248	size-run
+Set22_set__12StageManagerFv	088C75F4	088C4CAC	232	232	size-run
+Set23_set__12StageManagerFP11prop_params	088C76DC	088C4D94	248	248	size-run
+Set24_set__12StageManagerFP11prop_params	088C77D4	088C4E8C	248	248	size-run
+Set25_set__12StageManagerFP11prop_params	088C78CC	088C4F84	248	248	order+size
+Set26_set__12StageManagerFP11prop_params	088C79C4	088C507C	248	248	order+size
+Set27_set__12StageManagerFP11prop_params	088C7ABC	088C5174	248	248	size-run
+Set28_set__12StageManagerFP11prop_params	088C7BB4	088C526C	248	248	size-run
+Set29_set__12StageManagerFP11prop_paramsUsUs	088C7CAC	088C5364	280	280	size-run
+Set30_set__12StageManagerFP11prop_params	088C7DC4	088C547C	248	248	size-run
+Set31_set__12StageManagerFP11prop_params	088C7EBC	088C5574	248	248	size-run
+Set32_set__12StageManagerFP11prop_params	088C7FB4	088C566C	248	248	size-run
+Set33_set__12StageManagerFUisP14ScePspFVector4P14ScePspFVector4	088C80AC	088C5764	296	296	size-run
+Set34_set__12StageManagerFP11prop_paramsUi	088C81D4	088C588C	264	264	size-run
+Set35_set__12StageManagerFP11prop_params	088C82DC	088C5994	248	248	size-run
+Set36_set__12StageManagerFv	088C83D4	088C5A8C	232	232	size-run
+Set37_set__12StageManagerFUcP11prop_paramsUsPUiPUi	088C84BC	088C5B74	312	312	size-run
+Set38_set__12StageManagerFP11prop_params	088C85F4	088C5CAC	248	248	size-run
+Set39_set__12StageManagerFP11prop_params	088C86EC	088C5DA4	248	248	size-run
+Set40_set__12StageManagerFUcP11prop_paramsUsUsPUiPUi	088C87E4	088C5E9C	328	328	size-run
+Set41_set__12StageManagerFUcUiUs	088C892C	088C5FE4	280	280	size-run
+Set42_set__12StageManagerFUcUiUcPUiPUi	088C8A44	088C60FC	312	312	size-run
+Set43_set__12StageManagerFUiUcfUi	088C8B7C	088C6234	296	296	size-run
+Set43_set__12StageManagerFPUi	088C8CA4	088C635C	248	248	size-run
+Set44_set__12StageManagerFv	088C8D9C	088C6454	232	232	size-run
+Set45_set__12StageManagerFP11prop_params	088C8E84	088C653C	248	248	size-run
+Set46_set__12StageManagerFv	088C8F7C	088C6634	232	232	size-run
+Set47_set__12StageManagerFP11prop_paramsi	088C9064	088C671C	304	304	size-run
+Set48_set__12StageManagerFP11prop_params	088C9194	088C684C	248	248	size-run
+Set49_set__12StageManagerFP17StageEffect49Data	088C928C	088C6944	248	248	size-run
+stage_clear__12StageManagerFv	088C9384	088C6A3C	84	84	size-run
+stage_destroy__12StageManagerFv	088C93D8	088C6A90	56	56	size-run
+stage_unknown_0x444__12StageManagerFv	088C9410	088C6AC8	12	12	size-run
+stage_unknown_0x444_thunk__12StageManagerFv	088C941C	088C6AD4	8	8	size-run
+stage_vtable_0xA8__12StageManagerFv	088C9424	-	20		none
+vtable_0xA8__9StageBaseFv	088C9438	-	8		none
+farm_stage_file_id__12StageManagerFv	088C9440	088C6AF8	140	140	size-run
+unknown_0xA2E8_clear__12StageManagerFv	088C94CC	088C6B84	72	72	size-run
+register_sound__12StageManagerFUiUiUiUiUiP14ScePspFVector4Ui	088C9514	088C6BCC	352	352	size-run
+register_lobby_sounds__12StageManagerFv	088C9674	088C6D2C	204	204	size-run
+bindStageData__12StageManagerFP10pac_headerb	088C9740	088C6DF8	620	620	size-run
+vram_clear__12StageManagerFv	088C99AC	088C7064	116	116	size-run
+vram_alloc__12StageManagerFi	088C9A20	088C70D8	88	88	size-run
+addSet__12StageManagerFP15StageEffectBase	088C9A78	088C7130	84	84	size-run
+removeSet__12StageManagerFP15StageEffectBase	088C9ACC	088C7184	168	168	size-run
+find_map_stage_index__12StageManagerFiUs	088C9B74	088C722C	84	84	size-run
+stage_exits__12StageManagerFv	088C9BC8	088C7280	24	24	size-run
+stage_exit_count__12StageManagerFv	088C9BE0	-	24		none
+intersecting_exit__12StageManagerFP14ScePspFVector4	088C9BF8	-	372		none
+nearest_exit_destination_stage_id__12StageManagerFUsP14ScePspFVector4	088C9D6C	088C7424	432	432	size-run
+distance_point_rectangle__12StageManagerFP14ScePspFVector4P14ScePspFVector4P14ScePspFVector4f	088C9F1C	088C75D4	400	400	size-run
+get_flag_0xA3E8__12StageManagerFv	088CA0AC	088C7764	16	16	size-run
+find_map_stage_index__12StageManagerFUs	088CA0BC	088C7774	100	100	size-run
+map_stage_id__12StageManagerFUc	088CA120	088C77D8	60	60	size-run
+__ct__9StageBaseFv	088CA15C	088C7814	136	136	size-run
+__dt__9StageBaseFv	088CA1E4	088C789C	120	120	size-run
+drawStg__9StageBaseFv	088CA25C	088C7914	968	968	size-run
+drawSet__9StageBaseFv	088CA624	088C7CDC	1080	1080	size-run
+vtable_0x54__9StageBaseFP3pmoPvUc	088CAA5C	088C8114	588	588	size-run
+vtable_0x58__9StageBaseFP3pmoPvUc	088CACA8	088C8360	144	144	size-run
+vtable_0x5C__9StageBaseFP3pmoPvUc	088CAD38	088C83F0	428	428	size-run
+vtable_0x60__9StageBaseFP3pmoPvUc	088CAEE4	088C859C	452	452	size-run
+vtable_0x64__9StageBaseFP3pmoPvUc	088CB0A8	088C8760	412	412	size-run
+vtable_0x68__9StageBaseFP3pmoPvUc	088CB244	088C88FC	484	484	size-run
+vtable_0x6C__9StageBaseFP3pmoPvUc	088CB428	088C8AE0	892	892	size-run
+vtable_0x70__9StageBaseFP3pmoPvUc	088CB7A4	088C8E5C	516	516	size-run
+vtable_0x74__9StageBaseFP3pmoPvUc	088CB9A8	088C9060	800	800	size-run
+vtable_0x78__9StageBaseFP3pmoPvUc	088CBCC8	088C9380	560	560	size-run
+vtable_0x7C__9StageBaseFP3pmoPvUc	088CBEF8	088C95B0	328	328	size-run
+vtable_0x80__9StageBaseFP3pmoPvUc	088CC040	088C96F8	316	316	size-run
+vtable_0x84__9StageBaseFP3pmoPvUc	088CC17C	088C9834	340	340	size-run
+vtable_0x88__9StageBaseFP3pmoPv	088CC2D0	088C9988	376	376	size-run
+vtable_0x8C__9StageBaseFP3pmoPvUc	088CC448	088C9B00	668	668	size-run
+vtable_0x90__9StageBaseFP3pmoPvUc	088CC6E4	088C9D9C	868	868	size-run
+vtable_0x94__9StageBaseFP3pmoPvUc	088CCA48	088CA100	472	472	size-run
+vtable_0x98__9StageBaseFP3pmoPv	088CCC20	088CA2D8	8	8	size-run
+clear__9StageBaseFv	088CCC28	088CA2E0	188	188	size-run
+vtable_0x1C__9StageBaseFv	088CCCE4	088CA39C	364	364	size-run
+vtable_0xAC__9StageBaseFv	088CCE50	088CA508	40	40	size-run
+vtable_0xB0__9StageBaseFv	088CCE78	088CA530	40	40	size-run
+vtable_0x20__9StageBaseFv	088CCEA0	088CA558	944	944	size-run
+call_ptmf_0x3D8__9StageBaseFv	088CD250	088CA908	60	60	size-run
+destroy__9StageBaseFv	088CD28C	088CA944	488	188	after-prev
+definitions__9StageBaseFv	088CD474	088CAB2C	8	8	size-run
+exits__9StageBaseFUi	088CD47C	088CAB34	48	48	size-run
+exit_count__9StageBaseFUi	088CD4AC	088CAB64	52	52	size-run
+emit_fog__9StageBaseFv	088CD4E0	088CAB98	308	308	size-run
+vtable_0x24__9StageBaseFv	088CD614	088CACCC	8	8	size-run
+method_088CD61C__9StageBaseFv	088CD61C	088CACD4	500	500	size-run
+bind_environment_params__9StageBaseFP24stage_environment_params	088CD810	088CAEC8	132	132	size-run
+__dl__9StageBaseFPv	088CD894	088CAF4C	8	8	size-run
+vtable_0x4C__9StageBaseFv	088CD89C	088CAF54	176	176	size-run
+vtable_0x50__9StageBaseFv	088CD94C	088CB004	808	808	size-run
+method_088CDC74__9StageBaseFv	088CDC74	088CB32C	56	56	size-run
+method_088CDCAC__9StageBaseFv	088CDCAC	088CB364	264	264	size-run
+vtable_0xA4__9StageBaseFv	088CDDB4	088CB46C	8	8	size-run
+draw_sky_gradient__9StageBaseFv	088CDDBC	088CB474	1848	1848	size-run
+lerp_bgra8888__9StageBaseFPUcPUcf	088CE4F4	088CBBAC	372	372	size-run
+draw_flash__9StageBaseFv	088CE668	088CBD20	964	964	size-run
+method_088CEA2C__9StageBaseFv	088CEA2C	088CC0E4	68	68	size-run
+bind_fog_params__9StageBaseFPf	088CEA70	088CC128	104	104	size-run
+bind_lights__9StageBaseFPf	088CEAD8	088CC190	188	188	size-run
+bind_sky_gradient__9StageBaseFPf	088CEB94	088CC24C	556	556	size-run
+method_088CEDC0__9StageBaseFv	088CEDC0	088CC478	48	48	size-run
+method_088CEDF0__9StageBaseFv	088CEDF0	088CC4A8	48	48	size-run
+vtable_0x34__9StageBaseFv	088CEE20	088CC4D8	8	8	size-run
+vtable_0x38__9StageBaseFv	088CEE28	088CC4E0	8	8	size-run
+vtable_0x48__9StageBaseFv	088CEE30	088CC4E8	8	8	order+size
+vtable_0x3C__9StageBaseFv	088CEE38	088CC4F0	8	8	order+size
+vtable_0x40__9StageBaseFv	088CEE40	088CC4F8	8	8	size-run
+vtable_0x44__9StageBaseFv	088CEE48	088CC500	8	8	size-run
+vtable_0xB4__9StageBaseFv	088CEE50	088CC508	40	40	size-run
+vtable_0xB8__9StageBaseFv	088CEE78	088CC530	760	40	after-prev
+EvDemoInitialize__6EvdemoFv	088CF170	088CC828	1404	1404	size-run
+ev_demo_init_sub__6EvdemoFP10EvdemoDataP16EvdemoDefinition	088CF6EC	088CCDA4	88	88	size-run
+dragon_quest_chk__6EvdemoFv	088CF744	088CCDFC	584	584	size-run
+map_demo_chk__6EvdemoFv	088CF98C	088CD044	492	492	size-run
+EvDemoMove__6EvdemoFv	088CFB78	088CD230	164	164	size-run
+check000__6EvdemoFP10EvdemoData	088CFC1C	088CD2D4	296	296	size-run
+event000__6EvdemoFP10EvdemoData	088CFD44	088CD3FC	1032	1032	size-run
+demo_finish__6EvdemoFP10EvdemoData	088D014C	088CD804	352	352	size-run
+evdemo_camera_request__6EvdemoFP16EvdemoDefinition	088D02AC	088CD964	272	272	size-run
+demo_skip_chk__6EvdemoFv	088D03BC	088CDA74	384	384	size-run
+start_next_demo__6EvdemoFv	088D053C	088CDBF4	152	152	size-run
+bgm_id__6EvdemoFv	088D05D4	088CDC8C	36	36	size-run
+bgm_type__6EvdemoFv	088D05F8	088CDCB0	24	24	size-run
+event_flag_id__6EvdemoFv	088D0610	088CDCC8	44	44	size-run
+Em_demo_chk__6EvdemoFv	088D063C	088CDCF4	48	48	size-run
+em_demo_ready_chk__6EvdemoFv	088D066C	088CDD24	136	136	size-run
+load_demo_bgm__6EvdemoFv	088D06F4	088CDDAC	304	304	size-run
+stage_se_mute_chk__6EvdemoFUib	088D0824	088CDEDC	128	128	size-run
+fade_sub__6EvdemoFP16EvdemoDefinition	088D08A4	088CDF5C	156	156	size-run
+fade_sub_sub__6EvdemoFP7FadeCue	088D0940	088CDFF8	100	100	size-run
+__ct__6PlayerFv	088D09A4	-	2652		none
+applyHairColor__6PlayerFv	088D1400	-	15636		none
+pl_scope_chk__6PlayerFv	088D5114	-	200		none
+player_modify__6PlayerFv	088D51DC	-	1392		none
+yure_move_hair__6PlayerFv	088D574C	-	3200		none
+refreshEquipmentColorSeries__6PlayerFv	088D63CC	-	10056		none
+sw_set_sub__6PlayerFv	088D8B14	-	2128		none
+activeSkill__6PlayerFUc	088D9364	-	56		none
+Pl_PlateSkill_ck__6PlayerFUc	088D939C	-	116		none
+Pl_Skill_type_ck__6PlayerFUc	088D9410	-	2012		none
+bagAdd__6PlayerFUssb	088D9BEC	-	12416		none
+Pl_ClimbChk__6PlayerFP6Player	088DCC6C	-	2432		none
+Pl_bari_ck__6PlayerFv	088DD5EC	-	628		none
+__ct__13PlayerManagerFv	088DD860	088DAF18	176	176	size-run
+reset__13PlayerManagerFv	088DD910	088DAFC8	160	160	size-run
+player_mv__13PlayerManagerFv	088DD9B0	088DB068	56	56	size-run
+draw__13PlayerManagerFv	088DD9E8	088DB0A0	16	16	size-run
+initPlayers__13PlayerManagerFi	088DD9F8	088DB0B0	172	172	size-run
+settlePlayerDynamics__13PlayerManagerFv	088DDAA4	088DB15C	100	100	size-run
+init__13PlayerManagerFv	088DDB08	088DB1C0	144	144	size-run
+pl_move__13PlayerManagerFv	088DDB98	088DB250	232	232	size-run
+player_mk__13PlayerManagerFv	088DDC80	088DB338	100	100	size-run
+yure_move__13PlayerManagerFv	088DDCE4	088DB39C	136	136	size-run
+pl_sw_set__13PlayerManagerFv	088DDD6C	088DB424	100	100	size-run
+acquirePlayerList__13PlayerManagerFP6Playeri	088DDDD0	088DB488	20	20	size-run
+releasePlayerList__13PlayerManagerFP6Player	088DDDE4	088DB49C	44	44	size-run
+acquirePlayerModel__13PlayerManagerFUcUcUcUsUcii	088DDE10	088DB4C8	12	12	size-run
+releaseAllPlayers__13PlayerManagerFv	088DDE1C	088DB4D4	96	96	size-run
+releasePlayer__13PlayerManagerFUc	088DDE7C	088DB534	140	140	size-run
+unloadPlayerParts__13PlayerManagerFUci	088DDF08	088DB5C0	12	12	size-run
+releasePlayerWeapon__13PlayerManagerFUc	088DDF14	088DB5CC	12	12	size-run
+findEmptyPlayerSlot__13PlayerManagerFv	088DDF20	088DB5D8	48	48	size-run
+makePlayer__13PlayerManagerFUi	088DDF50	088DB608	904	904	size-run
+makePlayers__13PlayerManagerFv	088DE2D8	088DB990	124	124	size-run
+deletePlayer__13PlayerManagerFi	088DE354	088DBA0C	336	336	size-run
+deleteAllPlayers__13PlayerManagerFv	088DE4A4	088DBB5C	96	96	size-run
+loadPlayerModel__13PlayerManagerFUi	088DE504	088DBBBC	476	476	size-run
+requestLoadWeaponMotion__13PlayerManagerFi	088DE6E0	088DBD98	144	144	size-run
+requestLoadWeaponMotions__13PlayerManagerFv	088DE770	088DBE28	72	72	size-run
+clearWeaponMotion__13PlayerManagerFi	088DE7B8	088DBE70	16	16	size-run
+clearWeaponMotions__13PlayerManagerFv	088DE7C8	088DBE80	96	96	size-run
+loadPlayerModels__13PlayerManagerFv	088DE828	088DBEE0	92	92	size-run
+loadPlayerSeBank__13PlayerManagerFi	088DE884	088DBF3C	560	560	size-run
+loadPlayerSeBanks__13PlayerManagerFv	088DEAB4	088DC16C	92	92	size-run
+loadCatPac__13PlayerManagerFv	088DEB10	088DC1C8	24	24	size-run
+clearCatPac__13PlayerManagerFv	088DEB28	088DC1E0	16	16	size-run
+bindCat__13PlayerManagerFP9PlayerCat	088DEB38	088DC1F0	540	540	size-run
+flGetHierarchy3__9HierarchyFP9HierarchyPvP14JointFileBlockfff	088DED54	088DC40C	708	708	size-run
+flmatInit__9HierarchyFP14ScePspFMatrix4	088DF018	088DC6D0	24	24	size-run
+jointFileNextBlock__5JointFP14JointFileBlock	088DF030	088DC6E8	12	12	size-run
+setSibling__5JointFP5Joint	088DF03C	088DC6F4	8	8	size-run
+setChild__5JointFP5Joint	088DF044	088DC6FC	8	8	size-run
+setParent__5JointFP5Joint	088DF04C	088DC704	8	8	size-run
+jointFileNextJoint__5JointFP14JointFileBlock	088DF054	088DC70C	12	12	size-run
+jointFileData__5JointFP14JointFileBlock	088DF060	088DC718	8	8	size-run
+__ct__5JointFv	088DF068	088DC720	40	40	size-run
+flGetHierarchyNum__14JointFileBlockFv	088DF090	088DC748	36	36	size-run
+deleteCatHook__13PlayerManagerFP6Player	088DF0B4	088DC76C	8	8	size-run
+createCat__13PlayerManagerFv	088DF0BC	088DC774	360	360	size-run
+deleteCat__13PlayerManagerFv	088DF224	088DC8DC	308	308	size-run
+loadCatSeBank__13PlayerManagerFi	088DF358	088DCA10	240	240	size-run
+rainbow__14EquipmentColorFv	088DF448	088DCB00	660	660	size-run
+demoOn__13PlayerManagerFv	088DF6DC	088DCD94	88	88	size-run
+demoOff__13PlayerManagerFv	088DF734	088DCDEC	208	208	size-run
+getPlayerPtr__13PlayerManagerFi	088DF804	088DCEBC	48	48	size-run
+__dt__13PlayerManagerFv	088DF834	088DCEEC	80	80	size-run
+__ct__10PlayerContFv	088DF884	088DCF3C	4648	52	after-prev
+reset__Q211DataManager9DataIndexFv	088E0AAC	088DD7C4	20	20	size-run
+__ct__11DataManagerFv	088E0AC0	088DD7D8	16	16	size-run
+__dt__11DataManagerFv	088E0AD0	088DD7E8	80	80	size-run
+reset__11DataManagerFv	088E0B20	088DD838	48	48	size-run
+register_power_callbacks__11DataManagerFv	088E0B50	088DD868	64	64	size-run
+clear__11DataManagerFv	088E0B90	088DD8A8	116	116	size-run
+clear_pacs__11DataManagerFv	088E0C04	088DD91C	296	296	size-run
+update__11DataManagerFv	088E0D2C	088DDA44	404	404	size-run
+load__11DataManagerFiiUi	088E0EC0	088DDBD8	284	284	size-run
+duplicate__11DataManagerFii	088E0FDC	088DDCF4	168	168	size-run
+copy__11DataManagerFPviUi	088E1084	088DDD9C	132	132	size-run
+cache_emmodel__11DataManagerFUc	088E1108	088DDE20	240	240	size-run
+is_loading__11DataManagerFi	088E11F8	088DDF10	64	64	size-run
+free__11DataManagerFi	088E1238	088DDF50	68	68	size-run
+emmodel_pac__11DataManagerFUc	088E127C	088DDF94	84	84	size-run
+is_pac_cached__11DataManagerFUc	088E12D0	088DDFE8	44	44	size-run
+find_pac__11DataManagerFUs	088E12FC	088DE014	76	76	size-run
+find_emmodel__11DataManagerFUc	088E1348	088DE060	88	88	size-run
+load_emmodel__11DataManagerFUcUii	088E13A0	088DE0B8	372	372	size-run
+load_em_with_sfx__11DataManagerFUci	088E1514	088DE22C	172	172	size-run
+load_emmodel__11DataManagerFUc	088E15C0	088DE2D8	252	252	size-run
+free_emmodel__11DataManagerFUc	088E16BC	088DE3D4	132	132	size-run
+free_all_emmodels__11DataManagerFv	088E1740	088DE458	100	100	size-run
+allocate_volatile_memory__11DataManagerFv	088E17A4	088DE4BC	100	100	size-run
+release_volatile_memory__11DataManagerFv	088E1808	088DE520	64	64	size-run
+on_power_down__FiiP11DataManager	088E1848	088DE560	320	320	size-run
+on_power_up__FiiP11DataManager	088E1988	088DE6A0	76	76	size-run
+cache_stage__11DataManagerFUs	088E19D4	088DE6EC	220	220	size-run
+some_test__11DataManagerFv	088E1AB0	088DE7C8	162340	60	after-prev
+ANCHOR_089094D4	089094D4	08906934	1064	276	mhforever
+__destroy_arr	089098FC	-	108		none
+__construct_array	08909968	-	228		none
+__dl__FPv	08909A4C	-	856		none
+ANCHOR_08909DA4	08909DA4	0890C2FC	220	116	mhforever
+__ptmf_test	08909E80	-	6596		none
+ANCHOR_0890B844	0890B844	0890DD9C	112	112	mhforever
+mwExit	0890B8B4	-	8		none
+mwInit	0890B8BC	-	68		none
+sceIoDevctl	0890B900	-	72		none
+sceKernelCpuSuspendIntr	0890B948	-	8		none
+sceKernelCpuResumeIntr	0890B950	-	160		none
+sceKernelDelayThread	0890B9F0	-	16		none
+sceKernelSetEventFlag	0890BA00	-	8		none
+sceKernelCreateSema	0890BA08	-	8		none
+sceKernelSysClock2USecWide	0890BA10	-	32		none
+sceKernelDeleteEventFlag	0890BA30	-	8		none
+sceKernelStartThread	0890BA38	-	24		none
+sceKernelDeleteSema	0890BA50	-	8		none
+sceKernelGetThreadId	0890BA58	-	8		none
+sceKernelPollEventFlag	0890BA60	-	16		none
+sceKernelTerminateDeleteThread	0890BA70	-	16		none
+sceKernelGetThreadExitStatus	0890BA80	-	8		none
+sceKernelSignalSema	0890BA88	-	8		none
+sceKernelWaitEventFlag	0890BA90	-	8		none
+sceKernelCreateThread	0890BA98	-	8		none
+sceKernelWaitSema	0890BAA0	-	16		none
+sceKernelCreateEventFlag	0890BAB0	-	40		none
+sceKernelExitDeleteThread	0890BAD8	-	8		none
+sceKernelClearEventFlag	0890BAE0	-	16		none
+sceKernelGetSystemTimeWide	0890BAF0	-	8		none
+sceKernelGetThreadCurrentPriority	0890BAF8	-	16		none
+sceKernelDeleteThread	0890BB08	-	8		none
+sceKernelExitThread	0890BB10	-	16		none
+sceKernelDcacheWritebackAll	0890BB20	-	24		none
+sceKernelDcacheWritebackInvalidateAll	0890BB38	-	24		none
+sceKernelDcacheWritebackRange	0890BB50	-	168		none
+sceCtrlReadBufferPositive	0890BBF8	-	16		none
+sceDisplaySetMode	0890BC08	-	8		none
+sceDisplaySetFrameBuf	0890BC10	-	8		none
+sceDmacMemcpy	0890BC18	-	8		none
+sceGeListSync	0890BC20	-	8		none
+sceGeUnsetCallback	0890BC28	-	8		none
+sceGeListEnQueueHead	0890BC30	-	16		none
+sceGeContinue	0890BC40	-	8		none
+sceGeSetCallback	0890BC48	-	8		none
+sceGeListEnQueue	0890BC50	-	8		none
+sceGeDrawSync	0890BC58	-	8		none
+sceGeBreak	0890BC60	-	16		none
+sceGeListUpdateStallAddr	0890BC70	-	8		none
+sceGeEdramGetAddr	0890BC78	-	8		none
+sceHttpGetContentLength	0890BC80	-	8		none
+sceHttpDisableCookie	0890BC88	-	8		none
+sceHttpSetRecvTimeOut	0890BC90	-	8		none
+sceHttpGetNetworkPspError	0890BC98	-	8		none
+sceHttpAddExtraHeader	0890BCA0	-	8		none
+sceHttpGetStatusCode	0890BCA8	-	8		none
+sceHttpDeleteConnection	0890BCB0	-	8		none
+sceHttpsLoadDefaultCert	0890BCB8	-	8		none
+sceHttpSetConnectTimeOut	0890BCC0	-	8		none
+sceHttpSetSendTimeOut	0890BCC8	-	8		none
+sceHttpCreateTemplate	0890BCD0	-	8		none
+sceHttpSetRedirectCallback	0890BCD8	-	8		none
+sceHttpDeleteRequest	0890BCE0	-	8		none
+sceHttpsGetSslError	0890BCE8	-	8		none
+sceHttpInit	0890BCF0	-	8		none
+sceHttpDisableAuth	0890BCF8	-	8		none
+sceHttpCreateRequestWithURL	0890BD00	-	8		none
+sceHttpSendRequest	0890BD08	-	8		none
+sceHttpAbortRequest	0890BD10	-	8		none
+sceHttpDisableCache	0890BD18	-	8		none
+sceHttpCreateConnectionWithURL	0890BD20	-	8		none
+sceHttpEnd	0890BD28	-	8		none
+sceHttpGetAllHeader	0890BD30	-	8		none
+sceHttpsInit	0890BD38	-	8		none
+sceHttpReadData	0890BD40	-	8		none
+sceHttpSetMallocFunction	0890BD48	-	8		none
+sceHttpsEnd	0890BD50	-	8		none
+sceHttpDeleteTemplate	0890BD58	-	8		none
+sceFontFindOptimumFont	0890BD60	-	8		none
+sceFontGetFontInfo	0890BD68	-	16		none
+sceFontClose	0890BD78	-	8		none
+sceFontDoneLib	0890BD80	-	8		none
+sceFontNewLib	0890BD88	-	8		none
+sceFontGetCharGlyphImage	0890BD90	-	8		none
+sceFontOpen	0890BD98	-	8		none
+sceFontGetCharInfo	0890BDA0	-	8		none
+sceMpegAvcDecode	0890BDA8	-	8		none
+sceMpegRingbufferDestruct	0890BDB0	-	8		none
+sceMpegInitAu	0890BDB8	-	8		none
+sceMpegQueryStreamOffset	0890BDC0	-	8		none
+sceMpegRingbufferConstruct	0890BDC8	-	8		none
+sceMpegRegistStream	0890BDD0	-	8		none
+sceMpegUnRegistStream	0890BDD8	-	8		none
+sceMpegDelete	0890BDE0	-	8		none
+sceMpegQueryStreamSize	0890BDE8	-	8		none
+sceMpegInit	0890BDF0	-	8		none
+sceMpegFlushAllStream	0890BDF8	-	8		none
+sceMpegAvcDecodeStop	0890BE00	-	8		none
+sceMpegAtracDecode	0890BE08	-	8		none
+sceMpegFinish	0890BE10	-	8		none
+sceMpegMallocAvcEsBuf	0890BE18	-	8		none
+sceMpegRingbufferPut	0890BE20	-	8		none
+sceMpegRingbufferAvailableSize	0890BE28	-	8		none
+sceMpegQueryMemSize	0890BE30	-	8		none
+sceMpegFreeAvcEsBuf	0890BE38	-	8		none
+sceMpegRingbufferQueryMemSize	0890BE40	-	8		none
+sceMpegCreate	0890BE48	-	8		none
+sceMpegGetAtracAu	0890BE50	-	8		none
+sceMpegQueryAtracEsSize	0890BE58	-	8		none
+sceMpegGetAvcAu	0890BE60	-	8		none
+sceNetAdhocPtpClose	0890BE68	-	8		none
+sceNetAdhocPtpSend	0890BE70	-	24		none
+sceNetAdhocPtpOpen	0890BE88	-	8		none
+sceNetAdhocPtpRecv	0890BE90	-	8		none
+sceNetAdhocPtpFlush	0890BE98	-	8		none
+sceNetAdhocPtpAccept	0890BEA0	-	8		none
+sceNetAdhocTerm	0890BEA8	-	32		none
+sceNetAdhocPtpListen	0890BEC8	-	8		none
+sceNetAdhocInit	0890BED0	-	8		none
+sceNetAdhocPtpConnect	0890BED8	-	8		none
+sceNetAdhocDiscoverUpdate	0890BEE0	-	8		none
+sceNetAdhocDiscoverInitStart	0890BEE8	-	8		none
+sceNetAdhocDiscoverGetStatus	0890BEF0	-	8		none
+sceNetAdhocDiscoverTerm	0890BEF8	-	8		none
+sceNetAdhocDiscoverRequestSuspend	0890BF00	-	16		none
+sceNetAdhocctlAddHandler	0890BF10	-	16		none
+sceNetAdhocctlDelHandler	0890BF20	-	16		none
+sceNetAdhocctlTerm	0890BF30	-	8		none
+sceNetAdhocctlGetPeerList	0890BF38	-	8		none
+sceNetAdhocctlInit	0890BF40	08908D5C	192	192	size-run
+sceNetTerm	0890C000	08908E1C	8	8	size-run
+sceNetInit	0890C008	08908E24	8	8	size-run
+sceNetFreeThreadinfo	0890C010	-	24		none
+sceRtcGetCurrentClockLocalTime	0890C028	-	216		none
+sceKernelPowerTick	0890C100	-	56		none
+sceUtilityLoadModule	0890C138	-	24		none
+sceUtilityOskUpdate	0890C150	-	16		none
+sceUtilitySavedataInitStart	0890C160	-	80		none
+sceUtilityUnloadModule	0890C1B0	-	32		none
+sceWlanGetEtherAddr	0890C1D0	-	8		none
+sceWlanGetSwitchState	0890C1D8	-	8		none
+sceSslEnd	0890C1E0	-	8		none
+sceSslInit	0890C1E8	-			none
