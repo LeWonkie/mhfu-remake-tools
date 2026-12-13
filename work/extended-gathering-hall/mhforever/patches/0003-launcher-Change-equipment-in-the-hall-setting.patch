@@ -1,0 +1,106 @@
+From 4aab345fe05c706ea9f94063e1d622b97cbc024e Mon Sep 17 00:00:00 2001
+From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 20:44:04 +0100
+Subject: [PATCH 03/11] launcher: Change equipment in the hall setting
+
+A per-copy toggle that starts the game with --hall-change-equipment, also
+settable with MHForever-cli --set hallChangeEquipment=true.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ launcher/native/cli.cpp          | 4 ++--
+ launcher/native/launcher.cpp     | 4 +++-
+ launcher/ui/src/SettingsPage.tsx | 4 ++++
+ launcher/ui/src/bridge.ts        | 3 ++-
+ 4 files changed, 11 insertions(+), 4 deletions(-)
+
+diff --git a/launcher/native/cli.cpp b/launcher/native/cli.cpp
+index cd43175..0e9b16c 100644
+--- a/launcher/native/cli.cpp
++++ b/launcher/native/cli.cpp
+@@ -24,7 +24,7 @@ namespace {
+ #endif
+ 
+ // The settings `--set` changes (the others, such as the controls, are changed in the game's own menu).
+-constexpr const char *kBoolSettings[] = {"fullscreen", "smoothTextures", "smaa", "packMipmaps", "trueWeaponValues", "fastSupplyBox", "sharpnessGauge",
++constexpr const char *kBoolSettings[] = {"fullscreen", "smoothTextures", "smaa", "packMipmaps", "trueWeaponValues", "fastSupplyBox", "hallChangeEquipment", "sharpnessGauge",
+                                          "smithyBrowse", "smithyLayout", "analogCamera", "mouseCamera", "hornSongs", "gatheringAssistance", "holdToGather", "skipIntro",
+                                          "projectedShadows", "wholeMapShadows", "widescreen", "useCustomArt", "showGameIcon", "autoFetchArtwork"};
+ constexpr const char *kNumberSettings[] = {"scale", "fps", "hudSize", "musicVolume", "sfxVolume",
+@@ -41,7 +41,7 @@ void usage() {
+                  "  --install <image.iso> [--in-place | --copy]   add your copy of the game (once)\n"
+                  "  --list                                        your copies and their settings\n"
+                  "  --set <name>=<value>... [--disc <disc id>]    change a copy's settings\n"
+-                 "        fullscreen, smoothTextures, smaa, packMipmaps, trueWeaponValues, fastSupplyBox, sharpnessGauge,\n"
++                 "        fullscreen, smoothTextures, smaa, packMipmaps, trueWeaponValues, fastSupplyBox, hallChangeEquipment, sharpnessGauge,\n"
+                  "        smithyBrowse, smithyLayout, holdToGather, projectedShadows, wholeMapShadows, widescreen, useCustomArt,\n"
+                  "        showGameIcon, autoFetchArtwork: true or false\n"
+                  "        steamGridDbApiKey: - (read from stdin), <key>, or empty to clear\n"
+diff --git a/launcher/native/launcher.cpp b/launcher/native/launcher.cpp
+index b869af2..aecabd7 100644
+--- a/launcher/native/launcher.cpp
++++ b/launcher/native/launcher.cpp
+@@ -339,6 +339,7 @@ Json default_settings() {
+     s["widescreen"] = false; // the 3D fills a window wider than the PSP's screen (the in-game menu changes it too)
+     s["trueWeaponValues"] = false; // menus show attack and element without the game's display multipliers
+     s["fastSupplyBox"] = false; // the supply box takes the next button soon after a take-out
++    s["hallChangeEquipment"] = false; // the hall's Small Item Box offers Change Equipment (Europe only for now)
+     s["sharpnessGauge"] = false; // how much of the sharpness colour is left, shown on the blade
+     s["smithyBrowse"] = false; // the smithy's lists scroll with the R (materials) or Info panel open
+     s["smithyLayout"] = false; // and with Info open, Info on the left, the list and its materials on the right
+@@ -1718,7 +1719,7 @@ void Launcher::apply_settings(const std::string &disc_id, const Json &partial) {
+         s["smoothTextures"] = smooth;
+         s["textureFilter"] = smooth ? "linear" : "auto";
+     }
+-    for (const char *key : {"fullscreen", "smaa", "packMipmaps", "projectedShadows", "wholeMapShadows", "widescreen", "integerScale", "controlsHintSeen", "trueWeaponValues", "fastSupplyBox", "sharpnessGauge", "smithyBrowse", "smithyLayout",
++    for (const char *key : {"fullscreen", "smaa", "packMipmaps", "projectedShadows", "wholeMapShadows", "widescreen", "integerScale", "controlsHintSeen", "trueWeaponValues", "fastSupplyBox", "hallChangeEquipment", "sharpnessGauge", "smithyBrowse", "smithyLayout",
+                             "analogCamera", "mouseCamera", "hornSongs", "gatheringAssistance", "holdToGather", "skipIntro", "fucDosAudio", "fucHornTweak", "fucLaoEarlyKill", "fucFullChest",
+                             "fucDrinkBuff", "fdxHoldToGather", "fdxTrueRaw", "fdxLaoEarlyKill", "fdxSnsDebuff", "fdxFileReplacer",
+                             "fdxFelyneSkills", "fdxDrinkBuff", "fdxInstantSupply", "fdxOfflineTreasure"}) {
+@@ -2342,6 +2343,7 @@ Launcher::LaunchPlan Launcher::plan_launch(const std::string &game_id) {
+         plan.args.push_back("--true-weapon-values");
+     }
+     if (s["fastSupplyBox"].as_bool()) plan.args.push_back("--fast-supply-box");
++    if (s["hallChangeEquipment"].as_bool()) plan.args.push_back("--hall-change-equipment");
+     if (s["sharpnessGauge"].as_bool()) plan.args.push_back("--sharpness-gauge");
+     if (s["smithyBrowse"].as_bool()) {
+         plan.args.push_back("--smithy-browse");
+diff --git a/launcher/ui/src/SettingsPage.tsx b/launcher/ui/src/SettingsPage.tsx
+index f95af95..6c21308 100644
+--- a/launcher/ui/src/SettingsPage.tsx
++++ b/launcher/ui/src/SettingsPage.tsx
+@@ -888,6 +888,10 @@ export function GameSettingsPage({ state, onChange, onChangeCopy, onRemoveCopy,
+           <div className="slabel"><b>Fast supply box</b><span>Shortens the delay between items taken from the supply box.</span></div>
+           <Toggle on={s.fastSupplyBox ?? false} onToggle={() => onChange({ fastSupplyBox: !(s.fastSupplyBox ?? false) })} label="Fast supply box" />
+         </div>
++        <div className="srow">
++          <div className="slabel"><b>Change equipment in the hall</b><span>The Gathering Hall's Small Item Box offers Change Equipment, and the other hunters see the change. Everyone in the hall needs it. Europe only.</span></div>
++          <Toggle on={s.hallChangeEquipment ?? false} onToggle={() => onChange({ hallChangeEquipment: !(s.hallChangeEquipment ?? false) })} label="Change equipment in the hall" />
++        </div>
+         <div className="srow">
+           <div className="slabel"><b>Sharpness gauge</b><span>Shows how much of the sharpness colour is left, on the blade, in steps of 5%.</span></div>
+           <Toggle on={s.sharpnessGauge ?? false} onToggle={() => onChange({ sharpnessGauge: !(s.sharpnessGauge ?? false) })} label="Sharpness gauge" />
+diff --git a/launcher/ui/src/bridge.ts b/launcher/ui/src/bridge.ts
+index 26670e3..662a994 100644
+--- a/launcher/ui/src/bridge.ts
++++ b/launcher/ui/src/bridge.ts
+@@ -43,6 +43,7 @@ export interface Settings {
+   hudSize?: number; // the quest HUD's size in percent, 50..100 in steps of 10
+   trueWeaponValues: boolean; // menus show attack and element without the game's display multipliers
+   fastSupplyBox?: boolean; // the supply box takes the next button soon after a take-out
++  hallChangeEquipment?: boolean; // the hall's Small Item Box offers Change Equipment, and the others see the change
+   sharpnessGauge?: boolean; // how much of the sharpness colour is left, shown on the blade
+   smithyBrowse?: boolean; // the smithy's lists scroll with the R (materials) or Info panel open
+   smithyLayout?: boolean; // and with Info open, Info on the left, the list and its materials on the right
+@@ -370,7 +371,7 @@ function simulated(): Native {
+     friends: [],
+     blocked: [],
+     settings: {
+-      scale: 4, fullscreen: false, textureFilter: 'auto', smoothTextures: false, smaa: false, packMipmaps: false, anisotropy: 16, widescreen: false, fps: 30, hudSize: 100, trueWeaponValues: false, fastSupplyBox: false, sharpnessGauge: false,
++      scale: 4, fullscreen: false, textureFilter: 'auto', smoothTextures: false, smaa: false, packMipmaps: false, anisotropy: 16, widescreen: false, fps: 30, hudSize: 100, trueWeaponValues: false, fastSupplyBox: false, hallChangeEquipment: false, sharpnessGauge: false,
+       smithyBrowse: false, smithyLayout: false, analogCamera: false, analogCameraTurnSpeed: 100, analogCameraTiltSpeed: 100, mouseCamera: false, mouseCameraSpeed: 100,
+       gatheringAssistance: false, holdToGather: false, skipIntro: false, hornSongs: false, hornSongsPlace: 'next-to-sheet', language: '', copyImage: false, useCustomArt: true, showGameIcon: true, steamGridDbApiKey: '', autoFetchArtwork: true, musicVolume: 80, sfxVolume: 90,
+       keys: { ...defaultKeys }, pad: { ...defaultPad }, adhocServer: '', adhocRoom: '', shareFriendLocation: true, checkUpdates: true,
+-- 
+2.47.3
+
