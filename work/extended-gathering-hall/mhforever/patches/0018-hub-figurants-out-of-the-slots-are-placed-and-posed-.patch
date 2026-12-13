@@ -1,7 +1,7 @@
 From 2b15749e716dc44036c0908fdd745f9354a78be3 Mon Sep 17 00:00:00 2001
 From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
 Date: Sun, 13 Dec 2026 19:46:06 +0100
-Subject: [PATCH 18/18] hub: figurants out of the slots are placed and posed
+Subject: [PATCH 18/24] hub: figurants out of the slots are placed and posed
  each frame
 
 PlayerManager::player_mk and yure_move call Player::player_modify (which

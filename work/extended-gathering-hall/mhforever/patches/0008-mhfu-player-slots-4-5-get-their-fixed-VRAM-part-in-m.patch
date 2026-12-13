@@ -1,7 +1,7 @@
 From 975c445ce555f66ffa5b3498fd9cff2973c6213a Mon Sep 17 00:00:00 2001
 From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
 Date: Sun, 13 Dec 2026 13:20:20 +0100
-Subject: [PATCH 08/18] mhfu: player slots 4-5 get their fixed VRAM part in
+Subject: [PATCH 08/24] mhfu: player slots 4-5 get their fixed VRAM part in
  main memory
 
 ObjManager::getPlayerFixVram gives each player slot 0x1A800 bytes at

@@ -1,7 +1,7 @@
 From a03a005c7d35e57a7ee51ba15a98dfced26694ad Mon Sep 17 00:00:00 2001
 From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
 Date: Sun, 13 Dec 2026 18:09:19 +0100
-Subject: [PATCH 16/18] hub: groups by seniority in the group instead of by MAC
+Subject: [PATCH 16/24] hub: groups by seniority in the group instead of by MAC
 
 A newcomer with a lower MAC took the place of a player the game already
 showed (seen on socom.cc: entering in the order 1, 5, 3, 2, 4 left player

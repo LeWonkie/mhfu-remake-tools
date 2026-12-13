@@ -1,7 +1,7 @@
 From 3864f671cf5f17c2427cf1836dc8dd83ad1bc721 Mon Sep 17 00:00:00 2001
 From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
 Date: Sun, 13 Dec 2026 18:17:03 +0100
-Subject: [PATCH 17/18] adhoc: a leave the server names by a shared address no
+Subject: [PATCH 17/24] adhoc: a leave the server names by a shared address no
  longer empties the list
 
 The ad hoc server names a player that left by its IP address. Players

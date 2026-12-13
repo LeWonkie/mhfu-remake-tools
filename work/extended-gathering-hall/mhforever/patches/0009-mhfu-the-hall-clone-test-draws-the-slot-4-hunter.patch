@@ -1,7 +1,7 @@
 From 1a80b5b9b2cd6a3700c14bb0e2cebb66382f6f49 Mon Sep 17 00:00:00 2001
 From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
 Date: Sun, 13 Dec 2026 14:02:56 +0100
-Subject: [PATCH 09/18] mhfu: the hall clone test draws the slot-4 hunter
+Subject: [PATCH 09/24] mhfu: the hall clone test draws the slot-4 hunter
 
 The lobby only fades in and shows slots 1-3: a hook at PlayerManager::draw
 clears the clone's SKIP_DRAW, sets its alpha, and gives it slot 1's real

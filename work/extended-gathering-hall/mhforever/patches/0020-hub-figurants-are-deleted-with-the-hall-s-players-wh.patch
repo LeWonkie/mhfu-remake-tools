@@ -1,0 +1,102 @@
+From a987241736ff24d080e1fb33c92afc4b1417e19b Mon Sep 17 00:00:00 2001
+From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 20:21:49 +0100
+Subject: [PATCH 20/24] hub: figurants are deleted with the hall's players when
+ the hall is left
+
+PlayerManager::deleteAllPlayers goes over the 6 player slots only. Leaving
+the hall for a quest while figurants were still shown left their Players in
+the object list as the quest overlay was set up, and the game crashed
+(guest access at 0x10400008 from the quest overlay, Windows 5-instance test).
+At its entry each figurant is put in an empty slot and deleted by the game's
+own deletePlayer, then the figurant pool is emptied.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ games/mhfu/host/main.cpp                  | 28 +++++++++++++++++++++++
+ games/mhfu/regions/ULES01213/symbols.toml |  2 ++
+ games/mhfu/tests/test_region_maps.cpp     |  2 +-
+ 3 files changed, 31 insertions(+), 1 deletion(-)
+
+diff --git a/games/mhfu/host/main.cpp b/games/mhfu/host/main.cpp
+index 46f676b..0f27996 100644
+--- a/games/mhfu/host/main.cpp
++++ b/games/mhfu/host/main.cpp
+@@ -749,6 +749,33 @@ void on_players_hair_moved(Runtime &rt, Context &ctx) {
+     }
+ }
+ 
++// Leaving the hall, the game deletes the Players of its 6 slots only: a figurant out of the slots would stay in the
++// object list while the next scene is set up. Each is put in an empty slot and deleted by the game first.
++void on_players_deleting(Runtime &rt, Context &ctx) {
++    if (!g_hall_hub || g_figurants.empty()) return;
++    psprecomp::GuestMemory &m = rt.memory();
++    const std::uint32_t manager = ctx.gpr[4];
++    const std::uint32_t slots = manager + 12;
++    for (const Figurant &f : g_figurants) {
++        if (f.player == 0) continue;
++        bool in_slot = false;
++        for (std::uint32_t i = 0; i < 6; ++i) in_slot = in_slot || m.load32(slots + i * 4) == f.player;
++        if (in_slot) continue; // the game deletes it itself
++        std::uint32_t free_slot = 6;
++        for (std::uint32_t i = 6; i-- > 0;) if (m.load32(slots + i * 4) == 0) { free_slot = i; break; }
++        if (free_slot == 6) { hub_log("[hub] no free slot to delete figurant %s\n", mac_text(f.mac).c_str()); continue; }
++        m.store32(slots + free_slot * 4, f.player);
++        Context call = ctx;
++        call.gpr[4] = manager;
++        call.gpr[5] = free_slot;
++        rt.call(call, *region::mh_player_delete);
++        hub_log("[hub] figurant %s deleted with the hall's players\n", mac_text(f.mac).c_str());
++    }
++    g_figurants.clear();
++    g_pool_used.fill(false);
++    g_bay_owner = -1;
++}
++
+ // The figurant's name label: the cockpit looks the name up in the game's peer table, where a figurant is not; the
+ // lookup is given slot 1 (so the label is drawn) and the name and weapon type are then the figurant's own entry's.
+ void on_label_name_ready(Runtime &rt, Context &ctx) {
+@@ -2242,6 +2269,7 @@ int main(int argc, char **argv) {
+             runtime.register_hook("mh_label_player", &on_label_player);
+             runtime.register_hook("mh_players_modified", &on_players_modified);
+             runtime.register_hook("mh_players_hair_moved", &on_players_hair_moved);
++            runtime.register_hook("mh_players_deleting", &on_players_deleting);
+             if (g_hall_hub) {
+                 runtime.set_adhoc_visible_peers(3);
+                 runtime.set_adhoc_send_observer(&on_game_datagram_sent);
+diff --git a/games/mhfu/regions/ULES01213/symbols.toml b/games/mhfu/regions/ULES01213/symbols.toml
+index b42bc62..db71ade 100644
+--- a/games/mhfu/regions/ULES01213/symbols.toml
++++ b/games/mhfu/regions/ULES01213/symbols.toml
+@@ -52,6 +52,7 @@ mh_lobby_player_arrive = 0x09A7C9B8 # (queue, slot, peer entry + 0x20): queue an
+ mh_lobby_remote_moved = 0x09AB0928 # (player, message): a remote hunter's position message (x +0xC, z +0x10, heading +0x14, action +0x17/+0x18, flag +0x19)
+ mh_player_modify = 0x088D2894 # (player) Player::player_modify: the model's pose and place from the Player, each frame
+ mh_player_move_hair = 0x088D2E04 # (player) Player::yure_move_hair
++mh_player_delete         = 0x088DBA0C # PlayerManager::deletePlayer(manager, slot): clears its model and weapon, removes it from the object list, frees it
+ mh_box_menu_texts_village = 0x09B05058 # lobby_task: the box menu's text ids (u16 x 6) at home
+ mh_kitchen_ptr = 0x09CFB898 # game_sub: the Felyne Kitchen object (its meal menu at +0x70), set in the hall too
+ mh_meal_menu_open = 0x09C1CAF0 # (kitchen) the meal menu starts: Meal A, Meal B, Today's Meals, the price
+@@ -266,6 +267,7 @@ mh_label_players_bound      = "executable 0x08835F24 immediate 22"  # the cockpi
+ mh_label_player             = "executable 0x088355A8 call"     # v0 the Player of label loop index s2 (PlayerManager::getPlayer, 0 past slot 5)
+ mh_players_modified         = "executable 0x088DB388 call"     # PlayerManager::player_mk after its loop over slots 0-5 (player_modify: the model's pose and place)
+ mh_players_hair_moved       = "executable 0x088DB410 call"     # PlayerManager::yure_move after its loop over slots 0-5 (hair)
++mh_players_deleting         = "executable 0x088DBB5C call"     # PlayerManager::deleteAllPlayers entry (a0 the manager), before it deletes slots 0-5, as when the hall is left
+ mh_label_peer_index         = "executable 0x0883B498 call"     # (cockpit, pl_id): the peer index of the lobby slot's MAC, -1 skips the label
+ mh_label_name_ready         = "executable 0x08835660 call"     # a label's name (s3, UTF-16) and weapon type (s7) are set, s1 the hunter
+ mh_model_slots_copy         = "executable 0x08867058 call"     # ObjManager slot copy entry (a1 to, a2 from, a3 mode)
+diff --git a/games/mhfu/tests/test_region_maps.cpp b/games/mhfu/tests/test_region_maps.cpp
+index 06f156d..ffb85f3 100644
+--- a/games/mhfu/tests/test_region_maps.cpp
++++ b/games/mhfu/tests/test_region_maps.cpp
+@@ -122,7 +122,7 @@ void check_release(const std::string &disc_id, const std::vector<std::string> &o
+     MHF_CHECK(entries.contains("mh_pad_pressed"));
+     MHF_CHECK(pad_updated == (entries.contains("mh_pad_pressed") && entries.at("mh_pad_pressed").has_value()));
+     MHF_CHECK(smithy_patches.size() == 9);
+-    MHF_CHECK(hall_patches.empty() || hall_patches.size() == 24); // all of them, or none for a release not mapped yet
++    MHF_CHECK(hall_patches.empty() || hall_patches.size() == 25); // all of them, or none for a release not mapped yet
+     MHF_CHECK(camera_patches == (camera_mapped ? std::set<std::string>({"mh_camera_buttons_copied",
+                                                                         "mh_camera_tilt_preset_chosen",
+                                                                         "mh_camera_turn_buttons_test",
+-- 
+2.47.3
+
