@@ -1,7 +1,7 @@
 From 72164c24fadcf8444d7b1e5605df63dfb54324f5 Mon Sep 17 00:00:00 2001
 From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 21:36:16 +0100
-Subject: [PATCH 04/12] mhfu: Change Equipment drawn white in the hall's box
+Subject: [PATCH 04/13] mhfu: Change Equipment drawn white in the hall's box
 
 The hall's box menu reads its own text list, whose Change Equipment
 entry is the greyed text. With --hall-change-equipment, the lobby setup

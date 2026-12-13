@@ -1,0 +1,192 @@
+From 9d55573da1b9d4b76f2396403bcf8d030fe256e5 Mon Sep 17 00:00:00 2001
+From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 17:29:26 +0100
+Subject: [PATCH 13/13] hub: every player shows the same players to its game;
+ messages flow for a lone player
+
+The game's choice of the 3 players it sees was each client's own (join order),
+so two players could show each other to their games on one side only and the
+game's hall handshake between them failed (seen on Windows: the 5th saw only
+one player, and a rejoin broke the others). Now every player sorts the group's
+players (itself included) by MAC, in groups of 4, and the game sees its own
+group.
+
+A player alone in its group neither sends nor receives with its game: the
+game program now pumps its own messages then, on the game's socket (tracked
+from sceNetAdhocPdpCreate).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ games/mhfu/host/main.cpp                      |  1 +
+ .../psp/runtime/include/mhf/psp/runtime.hpp   |  7 +++--
+ platforms/psp/runtime/src/hle_net.cpp         | 27 ++++++++++++++-----
+ platforms/psp/runtime/src/hle_net.hpp         |  3 ++-
+ platforms/psp/runtime/src/hle_net_sockets.cpp | 25 +++++++++++++++++
+ 5 files changed, 53 insertions(+), 10 deletions(-)
+
+diff --git a/games/mhfu/host/main.cpp b/games/mhfu/host/main.cpp
+index 6c8bf5f..94aa389 100644
+--- a/games/mhfu/host/main.cpp
++++ b/games/mhfu/host/main.cpp
+@@ -514,6 +514,7 @@ void hub_frame(Runtime &rt, Context &ctx) {
+         std::copy(g_own_appearance.begin(), g_own_appearance.end(), a.begin() + 8);
+         rt.send_adhoc_message(std::move(a));
+     }
++    rt.pump_adhoc_messages();
+     if (!g_figurant) return;
+     Figurant &f = *g_figurant;
+     const std::uint32_t player = m.load32(manager + 12 + kFigurantSlot * 4);
+diff --git a/platforms/psp/runtime/include/mhf/psp/runtime.hpp b/platforms/psp/runtime/include/mhf/psp/runtime.hpp
+index 47102a7..9d3ce1c 100644
+--- a/platforms/psp/runtime/include/mhf/psp/runtime.hpp
++++ b/platforms/psp/runtime/include/mhf/psp/runtime.hpp
+@@ -213,8 +213,11 @@ public:
+     static constexpr std::array<std::uint8_t, 4> kAdhocMessageMagic{'M', 'H', 'F', 'X'};
+     void set_adhoc_message_handler(AdhocMessageHandler handler);
+     void send_adhoc_message(std::vector<std::uint8_t> message);
+-    // A hall for more players than the game has slots: the game sees only the first `count` other players of the group
+-    // (their datagrams, its peer list, its broadcasts); the others are "hidden", and only the game program's messages
++    // Sends and takes those messages now when the game sees no other player (it then neither sends nor receives).
++    void pump_adhoc_messages();
++    // A hall for more players than the game has slots: the game sees at most `count` other players of the group, those
++    // of its own group of count + 1 when all players are sorted by MAC, a choice every player makes alike (their
++    // datagrams, its peer list, its broadcasts); the others are "hidden", and only the game program's messages
+     // reach them. 0: every player is shown. adhoc_peer_hidden() says whether a player of the group is one of those.
+     void set_adhoc_visible_peers(std::size_t count);
+     // Sees each datagram the game sends (before it goes out), e.g. to keep a copy of one the game sends only once.
+diff --git a/platforms/psp/runtime/src/hle_net.cpp b/platforms/psp/runtime/src/hle_net.cpp
+index 9dc866d..2a2b44f 100644
+--- a/platforms/psp/runtime/src/hle_net.cpp
++++ b/platforms/psp/runtime/src/hle_net.cpp
+@@ -203,15 +203,23 @@ void AdhocctlDisconnect(Runtime &rt, Context &ctx) {
+ bool NetState::peer_visible(const adhoc::Mac &mac) const {
+     if (visible_peers == 0) return true;
+     const auto &peers = adhocctl->peers();
+-    for (std::size_t i = 0; i < peers.size(); ++i) {
+-        if (peers[i].mac == mac) return i < visible_peers;
++    if (std::none_of(peers.begin(), peers.end(), [&](const adhoc::Peer &p) { return p.mac == mac; })) {
++        return true; // not (yet) a member: left to the game, as before
+     }
+-    return true; // not (yet) a member: left to the game, as before
++    // Every player must make the same choice, or two players would each show the other to the game on one side only and
++    // the game's own hall handshake between them would fail: the group's players (this one included) sorted by MAC, in
++    // groups of visible_peers + 1; the game sees the players of this one's group.
++    std::vector<adhoc::Mac> all{this->mac};
++    for (const adhoc::Peer &p : peers) all.push_back(p.mac);
++    std::sort(all.begin(), all.end());
++    const std::size_t size = visible_peers + 1;
++    const auto rank = [&](const adhoc::Mac &m) { return static_cast<std::size_t>(std::find(all.begin(), all.end(), m) - all.begin()); };
++    return rank(mac) / size == rank(this->mac) / size;
+ }
+ 
+ std::size_t NetState::game_peer_count() const {
+-    const std::size_t all = adhocctl->peers().size();
+-    return visible_peers == 0 ? all : std::min(all, visible_peers);
++    const auto &peers = adhocctl->peers();
++    return static_cast<std::size_t>(std::count_if(peers.begin(), peers.end(), [&](const adhoc::Peer &p) { return peer_visible(p.mac); }));
+ }
+ 
+ namespace {
+@@ -262,8 +270,11 @@ void AdhocctlGetPeerList(Runtime &rt, Context &ctx) {
+     NET_TRACE("sceNetAdhocctlGetPeerList(%08X, %08X): %zu peer(s)", size_address, buffer, c.peers().size());
+     if (size_address == 0) return ret(ctx, kErrorInvalidArg);
+     auto &m = rt.memory();
+-    const auto &peers = c.peers();
+-    const std::uint32_t available = static_cast<std::uint32_t>(net(rt).game_peer_count());
++    std::vector<ad::Peer> peers;
++    for (const ad::Peer &p : c.peers()) {
++        if (net(rt).peer_visible(p.mac)) peers.push_back(p);
++    }
++    const std::uint32_t available = static_cast<std::uint32_t>(peers.size());
+     if (buffer == 0) {
+         m.store32(size_address, available * kPeerInfoSize);
+         return ret(ctx, 0);
+@@ -436,6 +447,8 @@ bool Runtime::adhoc_peer_hidden(const std::array<std::uint8_t, 6> &mac) {
+     return member && !s.peer_visible(mac);
+ }
+ 
++void Runtime::pump_adhoc_messages() { hle::net_pump_host_messages(*this, hle::net_state(*this)); }
++
+ void Runtime::send_adhoc_message(std::vector<std::uint8_t> message) {
+     auto &outbox = hle::net_state(*this).host_outbox;
+     if (outbox.size() >= 64) outbox.erase(outbox.begin()); // nothing sends: keep the newest
+diff --git a/platforms/psp/runtime/src/hle_net.hpp b/platforms/psp/runtime/src/hle_net.hpp
+index d019bca..0adaf9a 100644
+--- a/platforms/psp/runtime/src/hle_net.hpp
++++ b/platforms/psp/runtime/src/hle_net.hpp
+@@ -51,7 +51,7 @@ struct NetState {
+     Runtime::AdhocMessageHandler host_handler = nullptr;
+     Runtime::AdhocSendObserver send_observer = nullptr;
+     std::size_t visible_peers = 0; // Runtime::set_adhoc_visible_peers: 0 shows every player to the game
+-    // Whether the game sees this player of the group: one of the first `visible_peers` to have joined.
++    // Whether the game sees this player of the group: one of the same group of visible_peers + 1, by MAC (hle_net.cpp).
+     [[nodiscard]] bool peer_visible(const adhoc::Mac &mac) const;
+     [[nodiscard]] std::size_t game_peer_count() const;
+     std::int32_t discover_status = kDiscoverNone;
+@@ -105,5 +105,6 @@ struct NetState {
+ [[nodiscard]] NetState &net_state(Runtime &rt);
+ // Moves to the server Runtime::set_adhoc_server chose, when nothing would be cut off by it.
+ void net_apply_server(NetState &s);
++void net_pump_host_messages(Runtime &rt, NetState &s); // hle_net_sockets.cpp
+ 
+ } // namespace mhf::psp::hle
+diff --git a/platforms/psp/runtime/src/hle_net_sockets.cpp b/platforms/psp/runtime/src/hle_net_sockets.cpp
+index 5b07f3d..9b1492d 100644
+--- a/platforms/psp/runtime/src/hle_net_sockets.cpp
++++ b/platforms/psp/runtime/src/hle_net_sockets.cpp
+@@ -120,6 +120,10 @@ void PdpCreate(Runtime &rt, Context &ctx) {
+     write_mac(rt, arg(ctx, 0), s.mac);
+     const auto created = s.sockets->pdp_create(static_cast<std::uint16_t>(arg(ctx, 1)));
+     NET_TRACE("sceNetAdhocPdpCreate = %d", static_cast<int>(created));
++    if (static_cast<int>(created) > 0 && (arg(ctx, 1) & 0xFFFFu) != 0) { // the game's socket, for the game program's messages
++        s.host_socket = static_cast<int>(created);
++        s.host_port = static_cast<std::uint16_t>(arg(ctx, 1));
++    }
+     ret(ctx, static_cast<std::uint32_t>(created));
+ }
+ 
+@@ -129,6 +133,7 @@ void PdpDelete(Runtime &rt, Context &ctx) {
+     NET_TRACE("sceNetAdhocPdpDelete(%d)", sarg(ctx, 0));
+     std::uint32_t error = 0;
+     if (unavailable(s, error)) return ret(ctx, error);
++    if (sarg(ctx, 0) == s.host_socket) s.host_socket = -1;
+     ret(ctx, s.sockets->pdp_delete(sarg(ctx, 0)));
+ }
+ 
+@@ -145,6 +150,24 @@ void flush_host_outbox(NetState &s) {
+     s.host_outbox.clear();
+ }
+ 
++// Runtime::pump_adhoc_messages: the game program's messages also come and go while the game itself neither sends nor
++// receives, which it does when it sees no other player. Only then: every datagram is the game program's or a hidden one.
++void pump_host_messages(Runtime &rt, NetState &s) {
++    if (s.host_socket < 0 || s.sockets == nullptr || s.game_peer_count() != 0) return;
++    flush_host_outbox(s);
++    std::vector<std::uint8_t> buffer(kPdpMax);
++    for (int taken = 0; taken < 256; ++taken) {
++        ad::Mac source{};
++        std::uint16_t port = 0;
++        std::uint32_t length = static_cast<std::uint32_t>(buffer.size());
++        if (s.sockets->pdp_recv(s.host_socket, source, port, buffer.data(), length) != 0) return;
++        if (s.host_handler != nullptr && length >= Runtime::kAdhocMessageMagic.size() &&
++            std::equal(Runtime::kAdhocMessageMagic.begin(), Runtime::kAdhocMessageMagic.end(), buffer.begin())) {
++            s.host_handler(rt, source, std::span<const std::uint8_t>(buffer.data(), length));
++        }
++    }
++}
++
+ // sceNetAdhocPdpSend(id, destination mac, port, data, length, timeout, flag): to everyone of the group when the MAC is the
+ // broadcast one.
+ void PdpSend(Runtime &rt, Context &ctx) {
+@@ -428,6 +451,8 @@ const HleFunction kFunctions[] = {
+ 
+ } // namespace
+ 
++void net_pump_host_messages(Runtime &rt, NetState &s) { pump_host_messages(rt, s); }
++
+ std::span<const HleFunction> net_socket_functions() { return kFunctions; }
+ 
+ } // namespace mhf::psp::hle
+-- 
+2.47.3
+

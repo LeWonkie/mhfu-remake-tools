@@ -1,7 +1,7 @@
 From 8d5452d54a097a7d866f0a3569ab3c147694daa8 Mon Sep 17 00:00:00 2001
 From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
 Date: Sun, 13 Dec 2026 12:32:51 +0100
-Subject: [PATCH 07/12] mhfu: hub research, a copy of a remote hunter in an
+Subject: [PATCH 07/13] mhfu: hub research, a copy of a remote hunter in an
  extra player slot (MHF_HALL_CLONE_TEST)
 
 Research only, off unless MHF_HALL_CLONE_TEST is set (4 or 5): in the hall, the lobby's arrival queue gets the first remote hunter's peer entry for player slot 4 or 5, and the test logs the queue's steps and the PlayerManager's slots to hub-test.log.

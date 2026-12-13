@@ -1,7 +1,7 @@
 From 9858655c4e87ec705906c2d722d98f052865c1f1 Mon Sep 17 00:00:00 2001
 From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
 Date: Sun, 13 Dec 2026 00:49:07 +0100
-Subject: [PATCH 06/12] Freedom Unite: sharpness gauge on the game's own blade
+Subject: [PATCH 06/13] Freedom Unite: sharpness gauge on the game's own blade
 
 The gauge was an overlay at a fixed place, measured on the game's own
 texture at full HUD size: with a texture pack whose blade is smaller

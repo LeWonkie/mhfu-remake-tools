@@ -1,7 +1,7 @@
 From d4dfe86019dd16997a1c3e36f7b1cc36e59ece00 Mon Sep 17 00:00:00 2001
 From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
 Date: Sun, 13 Dec 2026 14:22:40 +0100
-Subject: [PATCH 10/12] mhfu: the hall clone test moves the clone like a remote
+Subject: [PATCH 10/13] mhfu: the hall clone test moves the clone like a remote
  hunter
 
 A remote hunter is moved by the lobby (09AAE308) from its network block at
