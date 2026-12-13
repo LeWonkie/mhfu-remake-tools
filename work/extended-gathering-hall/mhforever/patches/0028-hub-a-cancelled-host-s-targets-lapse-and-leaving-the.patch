@@ -1,0 +1,89 @@
+From e6b77efd27708027203f40449c649582f415c3b4 Mon Sep 17 00:00:00 2001
+From: LeWonkie <LeWonkie@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 23:44:53 +0100
+Subject: [PATCH 28/28] hub: a cancelled host's targets lapse, and leaving the
+ hall clears the board
+
+From LeWonkie's hub-fix (Skadi-Hall20). A player is in a party only while
+its target still says it hosts, and hosting takes precedence over an old
+target, so the distributed computation agrees after a cancel. quest_forget
+also clears when the board was last seen, and leaving the hall forgets a
+board that was only browsed.
+
+Tested with 5 instances: 5 posts, 1 joins, 5 cancels (everyone back to no
+game peers), 5 posts again at once and 1's board lists it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ games/mhfu/host/main.cpp              |  7 +++++++
+ platforms/psp/runtime/src/hle_net.cpp | 11 ++++++++---
+ 2 files changed, 15 insertions(+), 3 deletions(-)
+
+diff --git a/games/mhfu/host/main.cpp b/games/mhfu/host/main.cpp
+index 703bae4..f12682f 100644
+--- a/games/mhfu/host/main.cpp
++++ b/games/mhfu/host/main.cpp
+@@ -477,6 +477,7 @@ void quest_state_changed(Runtime &rt) {
+ void quest_forget(Runtime &rt) {
+     g_quest_hosting = g_quest_in_party = g_quest_has_target = g_quest_browsing = g_board_open = false;
+     g_quest_page = 0;
++    g_board_seen_us = 0;
+     g_hall_quests.clear();
+     quest_state_changed(rt);
+ }
+@@ -544,6 +545,12 @@ bool hub_in_lobby(Runtime &rt) {
+     if (!in_lobby) {
+         left_hall = true;
+         g_hall_quests.clear();
++        if (g_quest_browsing || g_board_open || g_board_seen_us != 0 || g_quest_page != 0) { // the board is gone too
++            g_quest_browsing = g_board_open = false;
++            g_board_seen_us = 0;
++            g_quest_page = 0;
++            quest_state_changed(rt);
++        }
+     } else if (left_hall) {
+         left_hall = false;
+         if (g_quest_hosting || g_quest_in_party || g_quest_has_target) {
+diff --git a/platforms/psp/runtime/src/hle_net.cpp b/platforms/psp/runtime/src/hle_net.cpp
+index 61f4540..2b1373e 100644
+--- a/platforms/psp/runtime/src/hle_net.cpp
++++ b/platforms/psp/runtime/src/hle_net.cpp
+@@ -333,11 +333,16 @@ void NetState::hub_update(std::uint64_t now_us) {
+         const auto is_ranked = [&](const adhoc::Mac &m) {
+             return std::any_of(ranked.begin(), ranked.end(), [&](const auto &e) { return e.second == m; });
+         };
++        // A cancelled host can still be targeted until the next peer update.
++        // Hosting takes precedence over an old target when roles change.
++        const auto hosting = [&](const adhoc::Mac &m) {
++            return (flags_of(m) & Runtime::kAdhocHubHosting) != 0;
++        };
+         const auto party_of = [&](const adhoc::Mac &host) {
+             std::vector<adhoc::Mac> party;
+             for (const auto &entry : ranked) { // oldest first
+                 const adhoc::Mac *t = target_of(entry.second);
+-                if (t != nullptr && *t == host && entry.second != host && party.size() < visible_peers) {
++                if (t != nullptr && *t == host && !hosting(entry.second) && party.size() < visible_peers) {
+                     party.push_back(entry.second);
+                 }
+             }
+@@ -345,7 +350,7 @@ void NetState::hub_update(std::uint64_t now_us) {
+         };
+         const auto in_party = [&](const adhoc::Mac &m) {
+             const adhoc::Mac *t = target_of(m);
+-            if (t == nullptr || *t == m || !is_ranked(*t)) return false;
++            if (t == nullptr || hosting(m) || !is_ranked(*t) || !hosting(*t)) return false;
+             const auto party = party_of(*t);
+             return std::find(party.begin(), party.end(), m) != party.end();
+         };
+@@ -353,7 +358,7 @@ void NetState::hub_update(std::uint64_t now_us) {
+         std::vector<adhoc::Mac> hosts;
+         std::map<adhoc::Mac, std::size_t> free_places;
+         for (const auto &entry : ranked) {
+-            if ((flags_of(entry.second) & Runtime::kAdhocHubHosting) == 0 || in_party(entry.second)) continue;
++            if (!hosting(entry.second)) continue;
+             hosts.push_back(entry.second);
+             const std::size_t party = party_of(entry.second).size();
+             free_places[entry.second] = party < visible_peers ? visible_peers - party : 0;
+-- 
+2.47.3
+

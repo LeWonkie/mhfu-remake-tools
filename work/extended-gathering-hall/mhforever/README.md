@@ -28,6 +28,8 @@ Seule la version européenne **ULES01213 v1.01** est prise en charge pour l'inst
 | 0019–0024 | Départ en quête sans plantage (les figurants sont supprimés avec les chasseurs du hall ; plus rien n'est touché une fois le hall remplacé par la quête) ; une ligne par figurant dans la liste des membres (en haut à droite) ; trace des messages du jeu (`MHF_HUB_TRACE`). **Quêtes entre groupes** : l'hôte annonce sa quête à tout le hall (`MHFX` `Q`) ; au tableau, △ demande à passer dans le groupe d'un hôte d'un autre groupe (échange avec son joueur le plus récent, même calcul chez tous) ; la quête apparaît alors au tableau et se rejoint normalement. |
 | 0025 | **Plus de groupes fixes** : par défaut le jeu ne connaît aucun autre joueur, tous sont des figurants ; il ne connaît que les membres de sa quête (l'hôte et ceux qui l'ont choisie au tableau avec △ ou l'ont rejointe, 3 au plus par ancienneté). Le calcul est le même chez tous. |
 | 0026 | **Quêtes portées par MHForever** : un joueur devant le tableau le signale ; chaque client lui attribue jusqu'à 3 hôtes ayant de la place, qui le voient aussi, et □ au tableau liste directement leurs quêtes (△ affiche les 3 suivantes s'il y en a plus). Rejoindre fait de l'hôte la cible du joueur jusqu'à la fin de la quête. |
+| 0027 | **L'état de quête dure pendant la quête** (session Windows) : il n'est oublié qu'au retour au hall, sinon les membres ne se voyaient plus en quête. |
+| 0028 | **Correctif de LeWonkie** (`hub-fix`) : les cibles d'un hôte qui annule deviennent caduques, le rôle d'hôte prime sur une ancienne cible, et quitter le hall efface l'état du tableau. |
 
 Les détails, les adresses et les tests sont dans `../HALL_BOX_FINDINGS.md`.
 
