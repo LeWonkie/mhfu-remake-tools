@@ -391,6 +391,160 @@ Constats :
   refusées avec le même message. Une par une, elles entrent normalement. Le remake devra gérer des arrivées
   simultanées ; la cause (jeu ou serveur) n'est pas identifiée.
 
+## Emplacement de préparation : Change Equipment dans le hall en ligne (12 décembre 2026)
+
+Le changement d'équipement de la maison charge les nouvelles pièces dans l'emplacement de modèle 1, puis échange ces
+blocs avec ceux de l'emplacement 0 (`08867058`, qui ne copie que la mémoire principale, les numéros de fichier et les
+états ; la mémoire vidéo n'est pas touchée). On le fait passer par l'emplacement 4, inutilisé dans le village comme
+dans le hall.
+
+| Adresse (`lobby_task.ovl`) | Instruction d'origine | Rôle | Modifiée en |
+| --- | --- | --- | --- |
+| `09ADCD30` | `addiu v0, zero, 3` | Verrou du hall sur Change Equipment | 0x63 (aucune entrée) |
+| `09A7DC68`, `09A7DDEC` | `addiu a1, zero, 1` | `PlayerManager::unloadPlayerParts(slot)` | 4 |
+| `09A7DE64` | `addiu a1, zero, 1` | `PlayerManager::acquirePlayerModel(slot)` | 4 |
+| `09A7DF44`, `09A7DFB4` | `addiu a1, zero, 1` | `PlayerManager::releasePlayerWeapon(slot)` | 4 |
+| `09A7DFE8` | `addiu a1, zero, 1` | `ObjManager::acquirePlayerWeapon(slot)` | 4 |
+| `09A7E05C` | `addiu a2, zero, 1` | Copie de slot vers 0 (source) | 4 |
+| `09A7E0A0` | `addiu a1, zero, 1` | `PlayerManager::releasePlayer(slot)` | 4 |
+
+- La copie reçoit son mode (`a3`) dans le créneau de délai, depuis `a2` (`09A7E068`, `move a3, a2`) : il faut le
+  remettre à 1 (le mode qui n'échange que les pièces chargées des deux côtés).
+- L'emplacement 4 n'a pas de mémoire dans le village ni le hall : ses 8 entrées de la table d'`ObjManager` (`base` =
+  `*0x08A62C5C`, puis `+0x800A8` carte `{u8 load; u32 taille}`, `+0x80258` adresses, `+0x80318` tailles, `+0x803D8`
+  états, `+0x80408` numéros de fichier) reçoivent les tailles de l'emplacement 0 (0x29000 octets en tout) et un bloc à
+  part, à chaque fois que `lobby_task` prépare la mémoire des modèles (appel `09A6C7D4`, commun au village et au hall).
+- **Piège** : le chargeur de fichiers du jeu n'écrit pas sous `0x08800000`. Un bloc dans la mémoire « volatile »
+  (0x08400000–0x087FFFFF) reste vide, l'arme marquée chargée n'est pas reconnue par `bindPlayerWeapon` et le joueur
+  reste sans objet arme (`Player+0x1090` nul, plantage en `088D43F0`, avec PPSSPP comme avec le jeu natif). Le bloc
+  doit être en mémoire utilisateur.
+
+**Résultats**
+- PPSSPP, hall hors ligne (bloc emprunté à l'emplacement 3, libre seul) : Iron Devil → Golem Blade, sans plantage.
+- MHForever 0.16.0 natif, hall 24 en ligne avec 2 instances (`--hall-change-equipment`, bloc réservé au démarrage en
+  mémoire utilisateur) : même changement, sans plantage ; sur l'écran de l'instance qui change, l'autre chasseur
+  (emplacement 1) reste intact. Sur l'écran de l'autre, l'ancienne arme reste affichée (pas de message de mise à jour).
+- ~~L'entrée reste affichée en gris~~ : corrigé, voir « Texte de Change Equipment en blanc » plus bas.
+
+### Pièces d'armure et apparence vue par les autres (12 décembre 2026)
+
+- **Armure** : Kut-Ku Helm S → Malumofu Hood au petit coffre du hall 24 en ligne (2 instances natives). Le casque
+  (pièce 2, fichier `0x08FE`) passe par l'emplacement 4, sans plantage ; l'autre chasseur reste intact.
+- **Apparence chez les autres** : nouveau message entre programmes MHForever (signature `MHFX`, type `E`, version 1),
+  envoyé après l'échange sur le socket de datagrammes du jeu, avec les 6 entrées d'équipement de `GameSys` (`+0x4C0`,
+  12 octets chacune, arme en premier). Le jeu ne le voit jamais : le programme qui le reçoit
+  1. recopie les entrées dans la fiche du pair (table `*0x09A0B544`, fiches à `+0x57C`, équipement à `+0x40`,
+     associées par numéro de pièce) ;
+  2. à l'image suivante, depuis la fonction du lobby `09A6DDD0` (objet du lobby en `a0`, MAC de chaque emplacement à
+     `+0x50 + emplacement × 8`), fait mettre en file par le jeu un départ (`09A7CB38(file, emplacement)`) puis une
+     arrivée (`09A7C9B8(file, emplacement, fiche + 0x20)`, file `*0x09B23690`). Le départ voit l'arrivée en attente
+     et garde l'emplacement actif ; l'arrivée recharge le modèle depuis la fiche mise à jour.
+- Résultat : l'autre instance voit la Golem Blade puis le Malumofu Hood sur le chasseur qui a changé, sans plantage ;
+  il continue de se déplacer normalement.
+- Non vérifié : messages « départ / arrivée » éventuels à l'écran, perte d'un message (pas de renvoi), plus de 2
+  joueurs, autres versions que l'européenne.
+
+### Texte de Change Equipment en blanc, et tests Windows (12 décembre 2026)
+
+- **Le gris venait du texte lui-même.** Dans le hall, le menu du coffre lit sa propre liste d'identifiants de textes
+  (u16 × 6 à `09B05068`, posée par `09AE65F0` quand `isHall`) au lieu de celle du village (`09B05058`). Son entrée 3,
+  Change Equipment, vaut `0x12F`, un texte gris ; celle du village vaut `0x129`, en blanc.
+- **Correction dans MHForever** : à la mise en place du lobby, avec `--hall-change-equipment`, l'identifiant de l'entrée
+  3 du village est recopié dans la liste du hall (lu en mémoire, aucune valeur figée). Testé dans le hall 24 en ligne :
+  l'entrée est blanche et ouvre toujours le sous-menu. Les entrées « Equipment » d'Arrange Items et Sell Item restent
+  grises et refusées.
+- **Tests sous Windows** (faits par l'utilisateur, MHForever 0.16.0 compilé sous Windows avec les modifications) :
+  changement d'arme et d'armure au petit coffre d'un hall en ligne sur un serveur privé socom.cc, avec d'autres joueurs
+  sur la même version. Le changement fonctionne et il est vu par les autres joueurs.
+
+## Plus de 4 chasseurs : où le jeu bloque (12 décembre 2026)
+
+Banc d'essai : 5 instances MHForever 0.16.0 natives, serveur ad hoc local, hall 24 (4 instances dedans, la 5ᵉ avec
+`MHF_TRACE_ADHOC=1`).
+
+### Qui refuse le 5ᵉ chasseur
+
+- **Pas le serveur** : la 5ᵉ instance rejoint le groupe ad hoc (`MHP2Q023`, « connected »).
+- **Le jeu** : juste après, il lit la liste des joueurs présents (`sceNetAdhocctlGetPeerList`, stub `0x0890E4C0`, via
+  `088B0604`, qui remplit un tableau de MAC de 18 × 8 octets et un compteur à `0x09A1FE04`). En `088AE324`
+  (`sltiu v1, v1, 4`), s'il y a déjà 4 autres joueurs ou plus, il met l'erreur `0x8052` (« Unable to enter because the
+  room is full »), se déconnecte et quitte.
+- Ce test seul se lèverait avec un patch d'une instruction, mais tout ce qui suit est dimensionné pour 4.
+
+### Limites à 4 relevées
+
+| Structure | Limite | Pourquoi ça ne s'agrandit pas simplement |
+| --- | --- | --- |
+| Table des pairs (`*0x09A0B544`) | ajout refusé au-delà de 4 (`0889C9A4`) | 4 fiches de `0xC8` à `+0x57C`, suivies d'une autre table de 4 fiches à `+0x89C` (utilisée par `08898980`, `0889AC14` lit `+0xBBD`), puis le compteur à `+0xEE3`. Une 5ᵉ fiche écraserait la table suivante. Environ 35 fonctions lisent ce compteur ou ces tables. |
+| Emplacements de joueurs du lobby | 4 MAC à `lobby + 0x50 + 8 × k` | taille fixe dans l'objet du lobby |
+| Fiches `NetPlayerData` de `GameSys` | 4 | tableau fixe |
+| Emplacements de modèles | 6 dans les tables d'ObjManager | 5 chasseurs au plus avec l'emplacement de préparation ; au-delà, agrandir les tables de 48 entrées |
+| Mémoire vidéo des modèles dans le hall | 4 emplacements | contournable comme l'emplacement de préparation (mémoire utilisateur) |
+| Objets joueurs | probablement 4 | non vérifié |
+
+### Conséquence
+
+Dépasser 4 en modifiant le jeu d'origine demande de déplacer plusieurs structures et de corriger les décalages dans
+des dizaines de fonctions : plusieurs semaines, et 5 ou 6 chasseurs au plus sans agrandir les tables de modèles.
+
+Piste proposée pour MHForever : un **hall filtré**. La couche réseau de MHForever accepte N joueurs dans le même
+groupe, mais ne présente à chaque jeu que 3 autres chasseurs (liste des pairs et datagrammes filtrés). Le jeu ne voit
+jamais plus de 4 joueurs, donc ni le test « plein » ni les tables ne sont touchés ; les messages destinés à tous (chat,
+par exemple) passeraient par le canal `MHFX`. Limite : deux joueurs ne voient pas forcément les mêmes chasseurs.
+Non implémenté à ce stade.
+
+## Repas de la cuisine Felyne à une table du hall (12 décembre 2026)
+
+But : assis à une table du hall, un bouton en plus ouvre les mêmes choix que la vraie cuisine Felyne, sans
+animation, son ni musique de repas. Trouvé avec PPSSPP (cuisine de la maison, puis hall hors ligne), implémenté et
+testé dans MHForever (instances natives, hall 24 en ligne, serveur local).
+
+### Ce que fait la cuisine
+
+| Adresse | Rôle |
+| --- | --- |
+| `09A71A10` (lobby_task) | Automate « Order Food » de la cuisine (`+0x1C` l'état) : mise en place, fondu, menu, scène du repas, retour. Le son, la musique, la caméra et les animations des chefs viennent d'ici. |
+| `*0x09CFB898` | L'objet cuisine (`game_sub.ovl`). Il existe aussi dans le hall. |
+| `09C1C0F0` (kitchen, 1), `09C1C030` | Ce que l'automate règle avant le menu. |
+| `09C1CAF0` | Ouverture du menu : Meal A, Meal B, « Today's Meals » selon le nombre de chefs (`09C1BFA0`). |
+| `09C1CB38` | Menu, à chaque image : lit la manette, dessine, débite le prix (`0884FBA4(GameSys, -prix)`). Renvoie 1 commandé, -1 quitté, 0 ouvert. |
+| `09C1E2F0`, `09C1C020`, `09C1DBA0` | Après paiement : tirage, repas marqué commandé, tirage des talents des 5 chefs (données des chefs dans `GameSys+0x696FC`, pas de l'objet cuisine). |
+| `09C1B8A0` / `09C1B888` | Écrit / lit le drapeau « a mangé » (`GameSys+0x69936`), remis à zéro par une quête. |
+| `09C1E758` | Effets du repas (`GameSys+0x69938` et suivants : vie, endurance, résistances…) et talents (`+0x69942`), avec leurs messages dans le journal à l'écran. |
+
+`game_sub.ovl` est chargé à l'identique dans la cuisine et dans le hall (186 416 mots comparés).
+
+### La place assise du hall
+
+- Le chasseur assis : action `Player+0x288 = 8`, étape `Player+0x1D5 = 2` au repos.
+- `09AABFA8` gère l'étape ; au repos (`09AAC0DC`), il lit les boutons pressés (`Player+0x484`) : □ se lever,
+  ×, ○ et les directions des gestes assis. **△ n'est pas utilisé.**
+- L'indication « □ : Stand Up » est dessinée par le guide d'action du HUD (`08835F7C`, cas `08836C08`) : texte
+  `":"` + texte d'action (identifiants à `09B04DE0` et `09B0523A`), cadre `08838B08`, bouton `08838E0C`
+  (sprite `0x35` □, `0x34` △, `0x32` ○). Les guides à deux lignes (porte du hall) mettent la seconde à `y = 0x20`.
+  « Order Food » est l'identifiant à `09B05248`.
+
+### Implémentation dans MHForever (option `--hall-felyne-meal`)
+
+- Assis au repos, △ ouvre le menu de la cuisine (`09C1C0F0`, `09C1C030`, `09C1CAF0`) ; tant qu'il est ouvert, la
+  place assise ne voit aucun bouton, et `09C1CB38` tourne à chaque image.
+- Commandé : `09C1E2F0`, `09C1C020`, `09C1DBA0`, `09C1B8A0`, puis `09C1E758`. Pas de scène, de musique ni de
+  caméra ; seuls les bips du menu lui-même restent.
+- Refusé si le chasseur a déjà mangé depuis la dernière quête ou n'a aucun chef.
+- Le guide affiche une seconde ligne « △ : Order Food » tant que le repas est possible, dessinée avec les
+  fonctions du jeu.
+
+### Tests (instances natives, hall 24 en ligne et hall hors ligne)
+
+- Menu identique à celui de la cuisine : liste du jour (elle change selon le jour), « Order Food / Quit »,
+  « 400z required. OK? ».
+- Trois repas commandés : −400 z, « Health Increased! », Status à Health 130 (100 + 30). Aucun talent de chef
+  n'est sorti sur ces trois repas : le tirage ne dépend que des chefs, des plats et du hasard, comme à la cuisine.
+- ○ ferme le menu, le chasseur reste assis. Un second △ est refusé jusqu'à la prochaine quête.
+- La ligne « △ : Order Food » clignote avec « □ : Stand Up », disparaît pendant le menu et après le repas.
+
+Limites : version européenne seulement ; tests avec 2 chasseurs dans le hall ; aucun talent de chef observé.
+
 ## Limites des outils
 
 - PPSSPP ne recompile que la **dernière** adresse de point d'arrêt ajoutée avant l'image suivante
