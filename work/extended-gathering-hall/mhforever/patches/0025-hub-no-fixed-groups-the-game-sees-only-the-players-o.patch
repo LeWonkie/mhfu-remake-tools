@@ -1,0 +1,166 @@
+From 1986d73eb111ea40c5b2e73a6dfd689baba548f2 Mon Sep 17 00:00:00 2001
+From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 22:17:37 +0100
+Subject: [PATCH] hub: no fixed groups, the game sees only the players of its
+ quest
+
+The groups of 4 by seniority are gone. The game sees no other player by
+default: every other one is a figurant. A player that chose a host's quest
+at the board (Triangle) or joined it, and that host, see each other, and so
+do the players that chose the same host; a host takes the first 3 of them by
+seniority. Every player computes the same, so it is mutual. Triangle is
+ignored once in a party.
+Tested with 5 instances: each sees the 4 others as figurants (20 loaded); the
+5th posts a quest; the 1st and then the 2nd choose it at the board and join
+it; 5, 1 and 2 see each other, 3 and 4 nobody. No crash.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ games/mhfu/host/main.cpp              |  9 +--
+ platforms/psp/runtime/src/hle_net.cpp | 83 +++++++++------------------
+ platforms/psp/runtime/src/hle_net.hpp |  2 +-
+ 3 files changed, 33 insertions(+), 61 deletions(-)
+
+diff --git a/games/mhfu/host/main.cpp b/games/mhfu/host/main.cpp
+index b7c7b71..879c874 100644
+--- a/games/mhfu/host/main.cpp
++++ b/games/mhfu/host/main.cpp
+@@ -447,9 +447,10 @@ std::int32_t g_bay_owner = -1;                             // the pool index slo
+ std::vector<std::uint8_t> g_own_appearance;
+ std::uint32_t figurant_entry(const Figurant &f) { return g_figurant_entry + f.index * kFigurantEntrySize; }
+ 
+-// --hall-hub quests. The game shows a player the quests of its own group only (the board asks its peers): a host's
+-// quest is said to the whole hall ('Q' every 2 s), and at the board Triangle asks the groups to put this player in
+-// the group of the next host of another group, whose quest the board then shows.
++// --hall-hub quests. The game sees only the players of this player's quest (the runtime's hub_update), and its board
++// asks those only: a host's quest is said to the whole hall ('Q' every 2 s), and at the board Triangle chooses the
++// next host whose quest the game does not see yet; that host and this player then see each other, and the board
++// shows its quest.
+ constexpr std::uint8_t kMessageQuest = 'Q';
+ constexpr std::uint64_t kQuestHeardFor = 6'000'000, kQuestTargetFor = 60'000'000;
+ struct HallQuest {
+@@ -1354,7 +1355,7 @@ void on_board_guide(Runtime &rt, Context &ctx) {
+     if (hosts.empty()) return;
+     g_board_guide = true;
+     constexpr std::uint32_t kTriangle = 0x1000;
+-    if (region::mh_pad_pressed && (m.load32(*region::mh_pad_pressed) & kTriangle) != 0) {
++    if (!g_quest_in_party && region::mh_pad_pressed && (m.load32(*region::mh_pad_pressed) & kTriangle) != 0) {
+         g_quest_next %= hosts.size();
+         g_quest_target = hosts[g_quest_next++];
+         g_quest_has_target = true;
+diff --git a/platforms/psp/runtime/src/hle_net.cpp b/platforms/psp/runtime/src/hle_net.cpp
+index fccfa37..3a015e0 100644
+--- a/platforms/psp/runtime/src/hle_net.cpp
++++ b/platforms/psp/runtime/src/hle_net.cpp
+@@ -308,68 +308,39 @@ void NetState::hub_update(std::uint64_t now_us) {
+             if (p.settled) ranked.emplace_back(p.joined_us, m);
+         }
+         std::sort(ranked.begin(), ranked.end());
+-        const std::size_t size = visible_peers + 1;
+-        // Groups of `size` by seniority, then the quest moves, in seniority order: a player that targets a host of
+-        // another group goes to the host's group, taking the place of its most recent player that neither hosts nor
+-        // is in a party nor targets that host (the two swap). Every player computes the same groups.
+-        std::vector<std::vector<adhoc::Mac>> groups;
+-        for (std::size_t i = 0; i < ranked.size(); ++i) {
+-            if (i % size == 0) groups.emplace_back();
+-            groups.back().push_back(ranked[i].second);
+-        }
+-        const auto state_of = [&](const adhoc::Mac &m, std::uint8_t &flags, const adhoc::Mac *&target) {
+-            if (m == mac) {
+-                flags = hub_quest_flags;
+-                target = hub_has_target ? &hub_target : nullptr;
+-                return;
+-            }
++        // No fixed groups: the game sees only the players of this player's quest, every other is a figurant. A
++        // player that asks for a host (its target: it chose that host's quest, or joined it) and that host see each
++        // other, and so do the players asking for the same host; a host takes the first visible_peers of them by
++        // seniority, and a player past them sees nobody. Every player computes the same, so it is mutual.
++        const auto target_of = [&](const adhoc::Mac &m) -> const adhoc::Mac * {
++            if (m == mac) return hub_has_target ? &hub_target : nullptr;
+             const auto it = hub_peers.find(m);
+-            flags = it == hub_peers.end() ? 0 : it->second.quest_flags;
+-            target = it != hub_peers.end() && it->second.has_target ? &it->second.target : nullptr;
++            return it != hub_peers.end() && it->second.has_target ? &it->second.target : nullptr;
+         };
+-        const auto group_of = [&](const adhoc::Mac &m) -> std::size_t {
+-            for (std::size_t g = 0; g < groups.size(); ++g) {
+-                if (std::find(groups[g].begin(), groups[g].end(), m) != groups[g].end()) return g;
++        const auto party_of = [&](const adhoc::Mac &host) {
++            std::vector<adhoc::Mac> party;
++            for (const auto &entry : ranked) { // oldest first
++                const adhoc::Mac *t = target_of(entry.second);
++                if (t != nullptr && *t == host && entry.second != host && party.size() < visible_peers) {
++                    party.push_back(entry.second);
++                }
+             }
+-            return groups.size();
++            return party;
+         };
+-        const auto targeted = [&](const adhoc::Mac &m) {
+-            for (const auto &entry : ranked) {
+-                std::uint8_t f = 0;
+-                const adhoc::Mac *t = nullptr;
+-                state_of(entry.second, f, t);
+-                if (t != nullptr && *t == m) return true;
+-            }
+-            return false;
++        const auto is_ranked = [&](const adhoc::Mac &m) {
++            return std::any_of(ranked.begin(), ranked.end(), [&](const auto &e) { return e.second == m; });
+         };
+-        for (const auto &entry : ranked) {
+-            const adhoc::Mac &r = entry.second;
+-            std::uint8_t flags = 0;
+-            const adhoc::Mac *target = nullptr;
+-            state_of(r, flags, target);
+-            if (target == nullptr || *target == r) continue;
+-            const std::size_t gr = group_of(r), gh = group_of(*target);
+-            if (gh == groups.size() || gr == gh) continue;
+-            auto &from = groups[gr];
+-            auto &to = groups[gh];
+-            if (to.size() < size) {
+-                from.erase(std::find(from.begin(), from.end(), r));
+-                to.push_back(r);
+-                continue;
++        const adhoc::Mac *mine = target_of(mac);
++        if (mine != nullptr && *mine != mac && is_ranked(*mine)) {
++            const auto party = party_of(*mine);
++            if (std::find(party.begin(), party.end(), mac) != party.end()) {
++                shown.push_back(*mine);
++                for (const adhoc::Mac &m : party) {
++                    if (m != mac) shown.push_back(m);
++                }
+             }
+-            for (std::size_t k = to.size(); k-- > 0;) {
+-                const adhoc::Mac x = to[k];
+-                std::uint8_t xf = 0;
+-                const adhoc::Mac *xt = nullptr;
+-                state_of(x, xf, xt);
+-                if (x == *target || xf != 0 || (xt != nullptr && *xt == *target) || targeted(x)) continue;
+-                *std::find(from.begin(), from.end(), r) = x;
+-                to[k] = r;
+-                break;
+-            }
+-        }
+-        for (const adhoc::Mac &m : groups[group_of(mac)]) {
+-            if (m != mac) shown.push_back(m);
++        } else {
++            shown = party_of(mac); // the players asking for this one's quest, if any
+         }
+     }
+     hub_shown = shown;
+diff --git a/platforms/psp/runtime/src/hle_net.hpp b/platforms/psp/runtime/src/hle_net.hpp
+index 886ba1d..bb688b2 100644
+--- a/platforms/psp/runtime/src/hle_net.hpp
++++ b/platforms/psp/runtime/src/hle_net.hpp
+@@ -60,7 +60,7 @@ struct NetState {
+     // --hall-hub: the groups go by seniority in the group (who joined first), not by MAC, so that a newcomer never takes
+     // the place of a player the game already shows. Each player says how long it has been in the group ("MHFX" 'S'
+     // messages, every half second); hub_update() ranks the players that are settled by when they joined (then by MAC)
+-    // and keeps in hub_shown the ones of this player's group of visible_peers + 1. A newcomer is settled, and shows
++    // and keeps in hub_shown the players of this player's quest (see hub_update). A newcomer is settled, and shows
+     // anyone to its game, once it has heard every player of its list (or after a while), so its list is complete.
+     struct HubPeer {
+         std::uint64_t joined_us = 0; // in this runtime's clock: when the message came, less the time it said
+-- 
+2.47.3
+
