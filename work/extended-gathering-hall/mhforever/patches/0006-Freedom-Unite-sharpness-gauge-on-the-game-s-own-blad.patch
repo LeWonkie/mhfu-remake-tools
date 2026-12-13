@@ -1,0 +1,685 @@
+From 9858655c4e87ec705906c2d722d98f052865c1f1 Mon Sep 17 00:00:00 2001
+From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 00:49:07 +0100
+Subject: [PATCH 06/11] Freedom Unite: sharpness gauge on the game's own blade
+
+The gauge was an overlay at a fixed place, measured on the game's own
+texture at full HUD size: with a texture pack whose blade is smaller
+(KHD) or a smaller HUD it no longer lined up with the blade.
+
+The game draws the blade as a white sprite tinted with the colour, at
+(60,32)-(104,40) in the quest HUD's layer, then its outline over it
+(seen with MHF_HUD_LOG). The renderer now draws that sprite once more
+right after it, cut to the worn part and darkened, with a light edge
+where what is left ends. The blade's columns are read once from the
+texture actually drawn (through a framebuffer, as OpenGL ES has no
+glGetTexImage), so a pack's blade is followed, and the pieces are
+placed with the sprite (HUD size, widescreen). The host now only gives
+how much of the colour is left (Frontend::set_sharpness).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ core/overlay/menu.cpp                        |  19 ---
+ core/overlay/song_panel.hpp                  |  16 ---
+ core/tests/test_menu.cpp                     |  26 ----
+ docs/06-mhfu-module.md                       |   2 +-
+ games/mhfu/host/sharpness.cpp                |  13 +-
+ games/mhfu/host/sharpness.hpp                |  11 +-
+ platforms/psp/CMakeLists.txt                 |   5 +
+ platforms/psp/frontend/gl_backend.cpp        | 133 ++++++++++++++++++-
+ platforms/psp/frontend/gl_backend.hpp        |   5 +
+ platforms/psp/frontend/psp_frontend.cpp      |  19 +--
+ platforms/psp/frontend/psp_frontend.hpp      |   6 +-
+ platforms/psp/frontend/sharpness_blade.hpp   |  91 +++++++++++++
+ platforms/psp/tests/test_sharpness_blade.cpp |  81 +++++++++++
+ 13 files changed, 328 insertions(+), 99 deletions(-)
+ create mode 100644 platforms/psp/frontend/sharpness_blade.hpp
+ create mode 100644 platforms/psp/tests/test_sharpness_blade.cpp
+
+diff --git a/core/overlay/menu.cpp b/core/overlay/menu.cpp
+index b0e6f9d..e7ebe01 100644
+--- a/core/overlay/menu.cpp
++++ b/core/overlay/menu.cpp
+@@ -977,25 +977,6 @@ bool MenuRenderer::render_song_panel(const SongPanel &panel, float at_x, float a
+             y += kSongRow;
+         }
+     }
+-    if (const auto &g = panel.sharpness; g && g->x2 > g->x1 && g->y2 > g->y1) {
+-        // The part worn away, darkened from the tip, and a light edge where what is left ends. The HUD's corner stays at
+-        // the canvas's left edge over a widescreen picture, so the blade does too.
+-        const float w = g->x2 - g->x1, h = g->y2 - g->y1;
+-        const float worn = w * (1.0f - std::clamp(g->left, 0.0f, 1.0f));
+-        if (worn > 0.0f) {
+-            const float cut = g->tip_right ? g->x2 - worn : g->x1 + worn; // where what is left ends
+-            const std::size_t rows = std::min(g->rows, overlay::SharpnessGauge::kMaxRows);
+-            const float row_h = rows ? h / static_cast<float>(rows) : h;
+-            for (std::size_t r = 0; r < std::max<std::size_t>(rows, 1); ++r) {
+-                const float y = g->y1 + row_h * static_cast<float>(r);
+-                const float end = rows ? g->row_ends[r] : (g->tip_right ? g->x2 : g->x1); // the row's tip side
+-                const float a = g->tip_right ? cut : end, b = g->tip_right ? end : cut;
+-                if (b <= a) continue;
+-                d.rect(a, y, b - a, row_h, kBlack, 0.62f);
+-                if (worn < w) d.rect(cut - 0.4f, y, 0.8f, row_h, kText, 0.85f);
+-            }
+-        }
+-    }
+     for (const auto &sprite : panel.hint_sprites) {
+         if (sprite.source_size <= 0 || sprite.source_size > 1024 || !sprite.pixels ||
+             sprite.pixels->size() != static_cast<std::size_t>(sprite.source_size) * sprite.source_size) continue;
+diff --git a/core/overlay/song_panel.hpp b/core/overlay/song_panel.hpp
+index 90fa6cf..cdcbed6 100644
+--- a/core/overlay/song_panel.hpp
++++ b/core/overlay/song_panel.hpp
+@@ -59,21 +59,6 @@ struct HintSprite {
+     bool operator==(const HintSprite &) const = default;
+ };
+ 
+-// How much of the weapon's current sharpness colour is left, drawn over the game's own sharpness gauge: the part of the
+-// blade worn away is darkened, from the tip. The blade's rectangle is where the game draws it with the HUD at full size,
+-// in units of the 480x272 canvas (the frontend follows the HUD's size).
+-struct SharpnessGauge {
+-    float x1{}, y1{}, x2{}, y2{};
+-    bool tip_right = true; // the blade's tip is at x2 (else at x1)
+-    float left = 1.0f;     // 0..1
+-    // A curved blade: where each of `rows` equal rows from y1 to y2 ends on the tip's side, so that the darkening follows
+-    // its outline instead of the rectangle (0 rows: the rectangle). What is worn is still measured along x1..x2.
+-    static constexpr std::size_t kMaxRows = 8;
+-    std::array<float, kMaxRows> row_ends{};
+-    std::size_t rows = 0;
+-    bool operator==(const SharpnessGauge &) const = default;
+-};
+-
+ struct SongPanel {
+     struct Note {
+         float r = 1.0f, g = 1.0f, b = 1.0f;
+@@ -90,7 +75,6 @@ struct SongPanel {
+     std::vector<HintSprite> hint_sprites;
+     std::string hint; // optional game-provided action prompt, independent of the songs
+     std::vector<Song> songs;
+-    std::optional<SharpnessGauge> sharpness; // independent of the songs too
+     bool operator==(const SongPanel &) const = default;
+ };
+ 
+diff --git a/core/tests/test_menu.cpp b/core/tests/test_menu.cpp
+index 48ddc30..ad77ed2 100644
+--- a/core/tests/test_menu.cpp
++++ b/core/tests/test_menu.cpp
+@@ -442,32 +442,6 @@ int main() {
+         MHF_CHECK(renderer.render_song_panel(icons, 0, 0, 0, 0, 960, 544, card));
+         MHF_CHECK(card[180u * 960u + 470u] == 0u);
+     }
+-    // The sharpness gauge: the part of the blade worn away is darkened from the tip, the part left stays clear.
+-    {
+-        SongPanel gauge;
+-        gauge.sharpness = SharpnessGauge{40.0f, 30.0f, 100.0f, 36.0f, true, 0.25f}; // pixels 80..200 x 60..72 at 960x544
+-        std::vector<std::uint32_t> card;
+-        MHF_CHECK(renderer.render_song_panel(gauge, 0, 0, 0, 0, 960, 544, card));
+-        MHF_CHECK((card[66u * 960u + 150u] >> 24u) != 0); // worn: near the tip
+-        MHF_CHECK(card[66u * 960u + 90u] == 0u);          // left: near the hilt
+-        MHF_CHECK(card[80u * 960u + 150u] == 0u);         // under the blade
+-        MHF_CHECK(card[500u * 960u + 30u] == 0u);         // no song card
+-        gauge.sharpness->tip_right = false;
+-        MHF_CHECK(renderer.render_song_panel(gauge, 0, 0, 0, 0, 960, 544, card));
+-        MHF_CHECK((card[66u * 960u + 90u] >> 24u) != 0);
+-        MHF_CHECK(card[66u * 960u + 190u] == 0u);
+-        gauge.sharpness->left = 1.0f; // sharp: nothing drawn
+-        MHF_CHECK(renderer.render_song_panel(gauge, 0, 0, 0, 0, 960, 544, card));
+-        MHF_CHECK(std::all_of(card.begin(), card.end(), [](std::uint32_t p) { return p == 0u; }));
+-        // A curved blade: each row stops at its own end, so the tip is covered and the picture around it is not.
+-        gauge.sharpness = SharpnessGauge{40.0f, 30.0f, 100.0f, 36.0f, true, 0.75f, {110.0f, 90.0f}, 2}; // worn from x 85
+-        MHF_CHECK(renderer.render_song_panel(gauge, 0, 0, 0, 0, 960, 544, card));
+-        MHF_CHECK((card[62u * 960u + 210u] >> 24u) != 0); // top row: past x2, up to its end (pixel 220)
+-        MHF_CHECK(card[62u * 960u + 225u] == 0u);
+-        MHF_CHECK((card[70u * 960u + 176u] >> 24u) != 0); // bottom row: worn up to pixel 180
+-        MHF_CHECK(card[70u * 960u + 190u] == 0u);         // under the tip
+-        MHF_CHECK(card[62u * 960u + 140u] == 0u);         // left
+-    }
+     // Where the songs go, as the launcher and the controls file write it.
+     MHF_CHECK(parse_song_spot("next-to-sheet") == SongSpot{SongPlace::next_to_sheet});
+     MHF_CHECK(SongSpot{}.place == SongPlace::next_to_sheet); // the default
+diff --git a/docs/06-mhfu-module.md b/docs/06-mhfu-module.md
+index af5df87..2670c29 100644
+--- a/docs/06-mhfu-module.md
++++ b/docs/06-mhfu-module.md
+@@ -235,7 +235,7 @@ local `research/` notes (`research/README.md`).
+ | True weapon values | Done (EU, US, JP) | Menus show attack and element without the display multipliers (`--true-weapon-values`, launcher setting). Data writes on every host poll, the element ones only where the loaded language's format is (checked in every language of the three releases, 2026-11-02); damage is untouched |
+ | Skip intro | Done (EU, US, JP, FUComplete) | `--skip-intro` (launcher setting, off by default; issue #106). The `demo_task` overlay runs the start-up screens one after another: memory stick check, violence notice (EU and US), company logo, audio logo, opening movie, title screen. Each screen, when it ends, names the next by a record {0, -1, screen, 0} in the overlay's data, and the game has its own shortcut from the memory stick check to the title screen. The region map names two of those words (`mh_intro_first_scene`, the screen after the memory stick check; `mh_intro_title_scene`, the shortcut's title screen; EU 0x09A61BB8 and 0x09A61BA8). When `demo_task` loads (`mh_overlay_prepare`), the host copies the second into the first, only if both hold such records of that overlay. The language screen, the memory stick check and the title screen stay; left alone at the title, the game still plays the logos and the movie as its attract loop, as the original does. The skipped screens also load the game's sounds: the first screen after the memory stick check loads the sound effects, one set a frame, and the company logo the sound banks, one a frame, each through a step function of `demo_sub.ovl` that reports when it is done (`mh_intro_sound_sets`, `mh_intro_sound_banks`, both taking the object at `mh_intro_sub`). Without them the title and the menus were silent (0.13.0, reported on Discord). The title screen (`mh_intro_title_screen`, hooked) now takes those steps itself while skip intro is on, in the same order, until both are done; it takes about a second. The opening movie's horn tune at the title stays skipped with the movie, as when the movie is skipped with Start |
+ | Hunting horn songs | Done | The songs the hunter's horn can play, over the quest HUD (`--horn-songs`, launcher setting): the game's own tables give the horn's notes and the songs (`horn_songs.cpp`), the notes just played light up the song under way and the next note, and a song whose effect is on turns green (the player's effect timers). Hidden while one of the game's own menus is open (its `Cockpit_menu_chk` test). Placed next to the horn's note sheet by default, at three other places, or dragged anywhere from the in-game menu's Game tab (`--horn-songs-place`). The names are the game's own messages for the songs' effects, from the quest text in the language the game runs in (UTF-8 in all six languages of the three releases, checked in their quest text files; English names when that text cannot be read) |
+-| Sharpness gauge | Done (EU) | How much of the current sharpness colour is left, shown on the blade of the game's own gauge: the part worn away is darkened from the tip, in steps of 5 % (`--sharpness-gauge`, launcher setting, in-game Game tab). Logic in `sharpness_logic.cpp` (tested without game data), reading in `sharpness.cpp`, drawn with the horn's songs (`SongPanel::sharpness`) and sized with the HUD. Mapped for ULES01213 (`mh_sharpness_bars`); the blade's place on the HUD was measured in a quest. Other releases: until their region map names `mh_sharpness_bars` the game program does not offer it |
++| Sharpness gauge | Done (EU) | How much of the current sharpness colour is left, shown on the blade of the game's own gauge: the part worn away is darkened from the tip, in steps of 5 % (`--sharpness-gauge`, launcher setting, in-game Game tab). Logic in `sharpness_logic.cpp` (tested without game data), reading in `sharpness.cpp`. The OpenGL renderer draws it on the game's own blade (`platforms/psp/frontend/sharpness_blade.hpp`): the game draws the blade as a white sprite tinted with the colour, at (60,32)-(104,40) in the quest HUD's layer, then its outline over it; right after that sprite the renderer draws it again, cut to the worn part and darkened, with a light edge where what is left ends. The blade's columns are read from the texture actually drawn, so a texture pack whose blade is smaller (KHD) is followed, and the pieces are placed with the sprite (HUD size, widescreen). Not with the software renderer. Mapped for ULES01213 (`mh_sharpness_bars`); the sprite's place was measured with `MHF_HUD_LOG`. Other releases: until their region map names `mh_sharpness_bars` the game program does not offer it |
+ | Fast supply box | Done (EU, US, JP) | Taking an item out of the supply box sets a 30-frame cooldown in the Player (+0x55E), and the box ignores every button until it runs out (found 2026-11-05 with PPSSPP's debugger). `--fast-supply-box` (launcher setting) hooks `mh_supply_box_update` and cuts what is left of it to 2 frames before the game counts it down. Online, a take-out also waits for the box's answer behind its own flag, which the hook leaves alone. The item box at home was not checked |
+ | Smithy: browse with panels open | Done (EU, US, JP) | The smithy's lists (create weapon or armor, improve, decorations) ignore the d-pad while the R panel (materials) or Info is open (found 2026-11-05 with PPSSPP's debugger). `--smithy-browse` (launcher setting) switches on seven instruction patches that take those tests away, and rebuilds the Info panel with the game's own function when the cursor moves under it (the R panel follows by itself) |
+ | Smithy: improved layout | Done (EU, US, JP; needs browsing) | With Info open, Info moves to the left column (over the weapon model, which is drawn into an empty rectangle, its box, the question box and the help bar, moved off screen), the list stays visible (a patch) with the materials panel under it without its item header (the panel function, which draws the materials or Info, is called once more with the materials flag set), the d-pad's left/right pages the list (a patch) and the left stick turns Info's pages. `--smithy-layout` (launcher setting under browsing) changes the village overlay's layout tables when Info opens and puts them back when it closes |
+diff --git a/games/mhfu/host/sharpness.cpp b/games/mhfu/host/sharpness.cpp
+index 9023f07..1e46f22 100644
+--- a/games/mhfu/host/sharpness.cpp
++++ b/games/mhfu/host/sharpness.cpp
+@@ -29,18 +29,11 @@ constexpr std::uint8_t kBlademasterWeapon = 5;
+ constexpr bool kMapped = region::mh_game_sys && region::mh_player_manager && region::mh_horn_songs &&
+                          region::mh_blademaster_weapons && region::mh_weapon_model_classes && region::mh_sharpness_bars;
+ 
+-// Where the game draws the blade of its sharpness gauge with the HUD at full size, in the 480x272 canvas (ULES01213,
+-// measured in a quest): the icon is drawn at (60, 32), its handle up to x 70; the edge runs straight to x 94 and curves
+-// up to the tip at (100, 33). Each row of the blade, y 33 to 39, ends at its black outline (row_ends), so the darkening
+-// covers the tip without reaching the picture around it.
+-constexpr overlay::SharpnessGauge kBlade{.x1 = 70.0f, .y1 = 33.0f, .x2 = 100.0f, .y2 = 39.0f, .tip_right = true,
+-                                         .row_ends = {102.0f, 101.0f, 100.0f, 98.0f, 97.0f, 95.0f}, .rows = 6};
+-
+ } // namespace
+ 
+ bool SharpnessGaugeReader::mapped() { return kMapped; }
+ 
+-std::optional<overlay::SharpnessGauge> SharpnessGaugeReader::read(psp::Runtime &rt) const {
++std::optional<float> SharpnessGaugeReader::read(psp::Runtime &rt) const {
+     if constexpr (!kMapped) {
+         (void)rt;
+         return std::nullopt;
+@@ -83,9 +76,7 @@ std::optional<overlay::SharpnessGauge> SharpnessGaugeReader::read(psp::Runtime &
+         const std::optional<SharpnessLevel> level =
+             sharpness_level(sharpness_bar_from_ends(ends, most), static_cast<std::uint32_t>(left));
+         if (!level) return std::nullopt;
+-        overlay::SharpnessGauge gauge = kBlade;
+-        gauge.left = sharpness_steps(level->left);
+-        return gauge;
++        return sharpness_steps(level->left);
+     }
+ }
+ 
+diff --git a/games/mhfu/host/sharpness.hpp b/games/mhfu/host/sharpness.hpp
+index e3bc92f..b73acf4 100644
+--- a/games/mhfu/host/sharpness.hpp
++++ b/games/mhfu/host/sharpness.hpp
+@@ -1,11 +1,10 @@
+ #pragma once
+ 
+ // The sharpness gauge (docs/06-mhfu-module.md section 9): how much of the current sharpness colour the hunter's
+-// blademaster weapon has left, read from the game on every host poll and shown over the game's own gauge
+-// (Frontend::set_sharpness). The logic is in sharpness_logic.hpp.
++// blademaster weapon has left, read from the game on every host poll and shown on the game's own gauge
++// (Frontend::set_sharpness: the renderer darkens the blade the game draws). The logic is in sharpness_logic.hpp.
+ 
+ #include "mhf/psp/runtime.hpp"
+-#include "overlay/song_panel.hpp"
+ 
+ #include <optional>
+ 
+@@ -15,9 +14,9 @@ class SharpnessGaugeReader {
+ public:
+     // Whether this release has what the gauge reads (games/mhfu/regions/<disc>/symbols.toml).
+     [[nodiscard]] static bool mapped();
+-    // std::nullopt outside quests, with a gunner's weapon, while one of the game's menus is open, or when the release
+-    // does not map what it reads.
+-    [[nodiscard]] std::optional<overlay::SharpnessGauge> read(psp::Runtime &rt) const;
++    // How much of the current colour is left, 0..1 in steps of kSharpnessStep. std::nullopt outside quests, with a
++    // gunner's weapon, while one of the game's menus is open, or when the release does not map what it reads.
++    [[nodiscard]] std::optional<float> read(psp::Runtime &rt) const;
+ };
+ 
+ } // namespace mhf::mhfu
+diff --git a/platforms/psp/CMakeLists.txt b/platforms/psp/CMakeLists.txt
+index fe90219..0c0c957 100644
+--- a/platforms/psp/CMakeLists.txt
++++ b/platforms/psp/CMakeLists.txt
+@@ -145,6 +145,11 @@ if(MHF_BUILD_TESTS)
+     mhf_target_warnings(test_texture_filter)
+     add_test(NAME psp_texture_filter COMMAND test_texture_filter)
+ 
++    add_executable(test_sharpness_blade tests/test_sharpness_blade.cpp)
++    target_include_directories(test_sharpness_blade PRIVATE ${PROJECT_SOURCE_DIR}/tests/support ${CMAKE_CURRENT_SOURCE_DIR}/frontend)
++    mhf_target_warnings(test_sharpness_blade)
++    add_test(NAME psp_sharpness_blade COMMAND test_sharpness_blade)
++
+     add_executable(test_smaa tests/test_smaa.cpp)
+     target_include_directories(test_smaa PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
+     target_link_libraries(test_smaa PRIVATE mhf_smaa_shaders)
+diff --git a/platforms/psp/frontend/gl_backend.cpp b/platforms/psp/frontend/gl_backend.cpp
+index c440062..1b4b0f2 100644
+--- a/platforms/psp/frontend/gl_backend.cpp
++++ b/platforms/psp/frontend/gl_backend.cpp
+@@ -11,6 +11,7 @@
+ #include "gl_shaders.hpp"
+ #include "frame_matching.hpp"
+ #include "shadow_geometry.hpp"
++#include "sharpness_blade.hpp"
+ #include "smaa_shaders.hpp"
+ #include "texture_images.hpp"
+ #include "texture_pack.hpp"
+@@ -1379,6 +1380,21 @@ private:
+     std::uint64_t hud_log_every_ = 300;
+     std::uint32_t draw_layer_ = 0, batch_layer_ = 0; // the layer of the draw under way, and of the batch's draws
+     std::size_t hud_drawn_ = 0, hud_3d_after_ = 0; // in the logged flip: 2D draws sized, 3D draws on a screen after them
++
++    // The sharpness gauge on the game's blade (sharpness_blade.hpp, LiveSettings::sharpness_left). The size of each
++    // texture as it went to the GPU (the game's own and the packs' images), the blade's columns as last measured in its
++    // texture, and the pieces to draw over the blade once its batch is sent (with their own state: see sharpness_overlay).
++    void sharpness_overlay(const HudBox &box);
++    std::unordered_map<GLuint, std::array<int, 2>> texture_sizes_;
++    struct BladeTexels {
++        GLuint texture{};
++        std::array<int, 4> rect{}; // the sprite's texels: x, y, width, height
++        std::optional<std::array<float, 2>> columns; // the blade's, as fractions of the texture's width (blade_columns)
++    };
++    std::optional<BladeTexels> blade_texels_;
++    std::vector<GpuVertex> sharpness_vertices_;
++    DrawSetup sharpness_setup_;
++    bool sharpness_pass_ = false; // drawing those pieces: they are placed already
+ };
+ 
+ bool GlBackend::init() {
+@@ -1779,6 +1795,7 @@ GLuint GlBackend::texture_for(const gpu::Ge &ge, float uv_xform[4]) {
+                     gl_.BindTexture(GL_TEXTURE_2D, t.texture);
+                     gl_.TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, static_cast<GLsizei>(info.width), static_cast<GLsizei>(info.height),
+                                    0, GL_RGBA, GL_UNSIGNED_BYTE, pixels_.data());
++                    texture_sizes_[t.texture] = {static_cast<int>(info.width), static_cast<int>(info.height)};
+                     gl_.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+                 }
+             }
+@@ -2249,6 +2266,7 @@ void GlBackend::upload_pack_image(CachedTexture &t, const std::string &name, con
+             const auto w = static_cast<GLsizei>(std::max(1u, image.width >> level)), h = static_cast<GLsizei>(std::max(1u, image.height >> level));
+             gl_.TexImage2D(GL_TEXTURE_2D, static_cast<GLint>(level), GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, image.levels[level].data());
+         }
++        texture_sizes_[texture] = {static_cast<int>(image.width), static_cast<int>(image.height)};
+         // The pack's own mip levels only, as PPSSPP: an image without them is sampled at full size (with anisotropic
+         // filtering), sharp at a distance as its author saw it. Packs such as KHD ship a single level. With the player's
+         // mipmaps setting (or MHF_TEXTURE_PACK_MIPMAPS=1) the levels are made here instead (softer far away, no shimmer).
+@@ -4437,8 +4455,21 @@ void GlBackend::draw_batch() {
+         fx_map_textures_.insert(setup_.tex_hash);
+     }
+     setup_.moving = fx_map_textures_.count(setup_.tex_hash) == 0;
+-    if (setup_.through && !batch_.empty()) {
++    if (sharpness_pass_) {
++        // The pieces over the sharpness gauge's blade (sharpness_overlay): placed with the blade already.
++    } else if (setup_.through && !batch_.empty()) {
++        HudBox box{1e9f, 1e9f, -1e9f, -1e9f}; // where the game put the batch, before size_hud moves it
++        for (const GpuVertex &v : batch_) {
++            box.x1 = std::min(box.x1, v.x);
++            box.y1 = std::min(box.y1, v.y);
++            box.x2 = std::max(box.x2, v.x);
++            box.y2 = std::max(box.y2, v.y);
++        }
+         size_hud();
++        if (hud_layer_ != kNoLayer && batch_layer_ == hud_layer_ && batch_.size() == 6 && setup_.texture != 0 &&
++            is_sharpness_blade(box) && live_->sharpness_left.load(std::memory_order_relaxed) >= 0.0f) {
++            sharpness_overlay(box);
++        }
+     } else if (!batch_.empty() && shown_target(setup_.target)) {
+         if (hud_log_flip_ && hud_drawn_ != 0) ++hud_3d_after_;
+         if ((key_reg(setup_.key, kClearMode) & 1u) == 0) frame_has_3d_ = true; // widescreen: this flip shows 3D
+@@ -4533,6 +4564,106 @@ void GlBackend::draw_batch() {
+     batch_origins_.clear();
+     raw_batch_.clear();
+     raw_complete_ = true;
++    if (!sharpness_pass_ && !sharpness_vertices_.empty()) {
++        // Right after the blade, before its outline: the same texture with the state of its own (sharpness_overlay),
++        // through everything a batch goes through (in-between pictures included). The game's state comes back after.
++        const DrawSetup kept = setup_;
++        setup_ = sharpness_setup_;
++        batch_.swap(sharpness_vertices_);
++        sharpness_vertices_.clear();
++        sharpness_pass_ = true;
++        draw_batch();
++        sharpness_pass_ = false;
++        setup_ = kept;
++    }
++}
++
++// The sharpness gauge: the blade's sprite was just placed (size_hud) in batch_. Its texels are read once per texture
++// to find the blade's columns (a texture pack's blade may be smaller than the sprite); then the worn part, darkened, and
++// a light edge where what is left ends are cut from the same sprite, to be drawn with the texture modulated by their
++// colour (the game tints the white blade the same way, but the state is set here so it does not depend on it).
++void GlBackend::sharpness_overlay(const HudBox &box) {
++    const auto size = texture_sizes_.find(setup_.texture);
++    if (size == texture_sizes_.end()) return; // an HD text page or a copy of a target: not the blade
++    float u_lo = 1e9f, u_hi = -1e9f, v_lo = 1e9f, v_hi = -1e9f;
++    for (const GpuVertex &v : batch_) {
++        u_lo = std::min(u_lo, v.u);
++        u_hi = std::max(u_hi, v.u);
++        v_lo = std::min(v_lo, v.v);
++        v_hi = std::max(v_hi, v.v);
++    }
++    // Through mode: 0..1 across the game's texture; a pack's image covers it scaled (uv_xform), as the shader samples it.
++    const auto [tw, th] = size->second;
++    const auto texel = [](float t, float scale, float offset, int n) {
++        return std::clamp(static_cast<int>(std::lround((t * scale + offset) * static_cast<float>(n))), 0, n);
++    };
++    const int x0 = texel(u_lo, setup_.uv_xform[0], setup_.uv_xform[2], tw), x1 = texel(u_hi, setup_.uv_xform[0], setup_.uv_xform[2], tw);
++    const int y0 = texel(v_lo, setup_.uv_xform[1], setup_.uv_xform[3], th), y1 = texel(v_hi, setup_.uv_xform[1], setup_.uv_xform[3], th);
++    if (x1 <= x0 || y1 <= y0) return;
++    const std::array<int, 4> rect{x0, y0, x1 - x0, y1 - y0};
++    if (!blade_texels_ || blade_texels_->texture != setup_.texture || blade_texels_->rect != rect) {
++        // Read through a framebuffer (OpenGL ES has no glGetTexImage): only the sprite's texels, once.
++        submit();
++        GLint read_before = 0;
++        gl_.GetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read_before);
++        GLuint fbo = 0;
++        gl_.GenFramebuffers(1, &fbo);
++        gl_.BindFramebuffer(GL_READ_FRAMEBUFFER, fbo);
++        gl_.FramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, setup_.texture, 0);
++        std::vector<std::uint8_t> rgba(static_cast<std::size_t>(rect[2]) * static_cast<std::size_t>(rect[3]) * 4u);
++        BladeTexels measured{setup_.texture, rect, std::nullopt};
++        if (gl_.CheckFramebufferStatus(GL_READ_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) {
++            gl_.PixelStorei(GL_PACK_ALIGNMENT, 1);
++            gl_.ReadPixels(rect[0], rect[1], rect[2], rect[3], GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
++            if (const auto columns = blade_columns(rgba, rect[2], rect[3])) {
++                // As fractions of the texture's width, then back in the sprite's coordinates (before uv_xform).
++                const float scale = setup_.uv_xform[0], offset = setup_.uv_xform[2];
++                const auto to_u = [&](float c) {
++                    return ((static_cast<float>(rect[0]) + c * static_cast<float>(rect[2])) / static_cast<float>(tw) - offset) / scale;
++                };
++                measured.columns = std::array<float, 2>{to_u((*columns)[0]), to_u((*columns)[1])};
++            }
++        }
++        gl_.BindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(read_before));
++        gl_.DeleteFramebuffers(1, &fbo);
++        std::fprintf(stderr, "[sharpness] blade in a %dx%d texture, texels %d,%d %dx%d: %s\n", tw, th, rect[0], rect[1], rect[2],
++                     rect[3], measured.columns ? "found" : "not found");
++        blade_texels_ = measured;
++    }
++    if (!blade_texels_->columns) return;
++    // The hilt is on the side of the sprite's left edge (where the game puts the handle), the tip on the other.
++    float u_at_left = batch_[0].u, x_left = batch_[0].x;
++    for (const GpuVertex &v : batch_) {
++        if (v.x < x_left) x_left = v.x, u_at_left = v.u;
++    }
++    auto blade = *blade_texels_->columns;
++    if (std::fabs(blade[1] - u_at_left) < std::fabs(blade[0] - u_at_left)) std::swap(blade[0], blade[1]);
++    // The light edge: 0.8 of the canvas's pixels wide, as the sprite measures them before sizing.
++    const float edge = 0.8f * (u_hi - u_lo) / std::max(1.0f, box.x2 - box.x1);
++    const BladeParts parts = blade_parts(blade, live_->sharpness_left.load(std::memory_order_relaxed), edge);
++    const auto add = [&](const std::optional<std::array<float, 2>> &columns, std::uint8_t grey, std::uint8_t alpha) {
++        if (!columns) return;
++        std::array<GpuVertex, 6> piece;
++        std::copy_n(batch_.begin(), 6, piece.begin());
++        if (!cut_sprite_to_columns(std::span<GpuVertex>(piece), (*columns)[0], (*columns)[1])) return;
++        for (GpuVertex &v : piece) {
++            v.color[0] = v.color[1] = v.color[2] = grey;
++            v.color[3] = static_cast<std::uint8_t>(alpha * v.color[3] / 255u);
++        }
++        sharpness_vertices_.insert(sharpness_vertices_.end(), piece.begin(), piece.end());
++    };
++    add(parts.worn, 0, 158);   // black at 62 %
++    add(parts.edge, 255, 217); // white at 85 %
++    if (sharpness_vertices_.empty()) return;
++    // The texture modulated by the vertices' colour, blended over what is there.
++    sharpness_setup_ = setup_;
++    const auto set = [&](std::uint32_t reg, std::uint32_t value) {
++        const int i = kKeyIndex[reg & 0xFFu];
++        if (i >= 0) sharpness_setup_.key[static_cast<std::size_t>(i)] = value;
++    };
++    set(kTexFunc, (key_reg(setup_.key, kTexFunc) & ~0x10007u) | 0x100u); // modulate, with the texture's alpha, not doubled
++    set(kAlphaBlendEnable, 1u);
++    set(kBlendMode, 0x2u | (0x3u << 4u)); // source alpha, one minus source alpha, added
+ }
+ 
+ // Particles face the camera: most of their triangles at one depth (0..65535). The ground's paint, or a solid piece, lies
+diff --git a/platforms/psp/frontend/gl_backend.hpp b/platforms/psp/frontend/gl_backend.hpp
+index 99a9741..98095c8 100644
+--- a/platforms/psp/frontend/gl_backend.hpp
++++ b/platforms/psp/frontend/gl_backend.hpp
+@@ -89,6 +89,11 @@ struct LiveSettings {
+     // the frontend at every poll: 0 while off, with the software renderer or in a window no wider than 480:272.
+     std::atomic<bool> widescreen{false};
+     std::atomic<float> wide_aspect{0.0f};
++    // The sharpness gauge (enhancement): how much of the weapon's current sharpness colour is left, 0..1, or below 0 for
++    // none. The game draws the blade of its gauge white, tinted with the colour; the backend draws that same piece again
++    // over it, darkened from where what is left ends to the tip (gl_backend.cpp, sharpness_overlay), so the darkening
++    // has the blade's shape in any texture pack and follows the HUD's size and the widescreen picture.
++    std::atomic<float> sharpness_left{-1.0f};
+     // Written by the drawing thread at every flip: that flip drew the quest HUD (its clock). The hunting horn's song
+     // panel is only shown over it.
+     std::atomic<bool> quest_hud{false};
+diff --git a/platforms/psp/frontend/psp_frontend.cpp b/platforms/psp/frontend/psp_frontend.cpp
+index d305380..13f36b6 100644
+--- a/platforms/psp/frontend/psp_frontend.cpp
++++ b/platforms/psp/frontend/psp_frontend.cpp
+@@ -192,7 +192,6 @@ struct Frontend::Impl {
+     bool game_hint_input_latched = false;
+     std::string game_hint;
+     std::vector<overlay::HintSprite> game_hint_sprites;
+-    std::optional<overlay::SharpnessGauge> sharpness; // set_sharpness
+     std::optional<overlay::SongPanel> songs;
+     std::optional<overlay::SongPanel> songs_seen; // the last songs the host gave, for moving them from the menu
+     // Moving the songs (the Game tab's "Move them anywhere"): where the card's top left corner is now, and the mouse's
+@@ -263,15 +262,6 @@ struct Frontend::Impl {
+                         if (songs_view->aspect > 0.0f && (place == overlay::SongPlace::top_middle || place == overlay::SongPlace::custom)) {
+                             a.x += (272.0f * songs_view->aspect - 480.0f) * 0.5f;
+                         }
+-                        // The sharpness gauge shrinks with the HUD, toward its top left corner (gl_backend.cpp, size_hud).
+-                        if (auto &g = songs_view->panel.sharpness) {
+-                            const float s = static_cast<float>(songs_view->hud_size) / 100.0f;
+-                            g->x1 *= s;
+-                            g->y1 *= s;
+-                            g->x2 *= s;
+-                            g->y2 *= s;
+-                            for (auto &e : g->row_ends) e *= s;
+-                        }
+                         menu_renderer->render_song_panel(songs_view->panel, a.x, a.y, a.ax, a.ay, songs_view->width, songs_view->height,
+                                                          pixels, songs_view->placing);
+                     }
+@@ -476,7 +466,9 @@ void Frontend::set_game_hint(std::string hint, std::vector<overlay::HintSprite>
+     impl_->game_hint_sprites = std::move(sprites);
+ }
+ 
+-void Frontend::set_sharpness(std::optional<overlay::SharpnessGauge> gauge) { impl_->sharpness = gauge; }
++void Frontend::set_sharpness(std::optional<float> left) {
++    impl_->live.sharpness_left.store(left ? std::clamp(*left, 0.0f, 1.0f) : -1.0f, std::memory_order_relaxed);
++}
+ 
+ void Frontend::set_song_panel(std::optional<overlay::SongPanel> panel) {
+     if (panel) impl_->songs_seen = panel;
+@@ -660,11 +652,6 @@ void show_songs(Frontend::Impl &impl, Runtime &rt) {
+         combined->hint_sprites = impl.game_hint_sprites;
+         panel = &*combined;
+     }
+-    if (impl.sharpness && hud && impl.gpu_state == 1 && !impl.dialog_visible && !impl.notice_shown && !impl.song_placing) {
+-        if (!combined) combined = panel ? *panel : overlay::SongPanel{};
+-        combined->sharpness = impl.sharpness;
+-        panel = &*combined;
+-    }
+     int width = 0, height = 0;
+     // Widescreen: over the stretched picture, so that they stay by the quest HUD at the window's edge.
+     const float aspect = impl.live.wide_aspect.load(std::memory_order_relaxed);
+diff --git a/platforms/psp/frontend/psp_frontend.hpp b/platforms/psp/frontend/psp_frontend.hpp
+index 5a917e9..6a45d87 100644
+--- a/platforms/psp/frontend/psp_frontend.hpp
++++ b/platforms/psp/frontend/psp_frontend.hpp
+@@ -100,9 +100,9 @@ public:
+     void set_song_panel(std::optional<overlay::SongPanel> panel);
+     // A short game-provided action prompt; hidden with the quest HUD and while menus are open.
+     void set_game_hint(std::string hint, std::vector<overlay::HintSprite> sprites = {});
+-    // The sharpness gauge over the game's own (overlay/song_panel.hpp, SharpnessGauge), from the `extra` poll: shown with
+-    // the quest HUD, sized with it; std::nullopt hides it.
+-    void set_sharpness(std::optional<overlay::SharpnessGauge> gauge);
++    // The sharpness gauge, from the `extra` poll: how much of the current colour is left (0..1). The OpenGL renderer
++    // darkens the worn part of the blade the game draws (LiveSettings::sharpness_left); std::nullopt leaves it as drawn.
++    void set_sharpness(std::optional<float> left);
+     [[nodiscard]] bool game_input_blocked() const;
+     // Mouse look: while `wanted` says so and the game has the input (no menu, system dialog or song placing), the mouse
+     // is held in the window and its motion reaches the game's hooks (ControllerState::mouse_x and mouse_y). Asked on the
+diff --git a/platforms/psp/frontend/sharpness_blade.hpp b/platforms/psp/frontend/sharpness_blade.hpp
+new file mode 100644
+index 0000000..9a46986
+--- /dev/null
++++ b/platforms/psp/frontend/sharpness_blade.hpp
+@@ -0,0 +1,91 @@
++#pragma once
++
++// The sharpness gauge on the game's own blade (LiveSettings::sharpness_left). Freedom Unite draws the blade of its
++// sharpness gauge as one white sprite, tinted with the current colour, then its outline and handle over it. The renderer
++// draws that white sprite once more right after it, cut to the part worn away and darkened, with a light edge where
++// what is left ends: the darkening takes the blade's shape from the texture actually drawn (the game's or a texture
++// pack's, whose blade may be smaller in the same place) and goes wherever the HUD's size and the widescreen picture put
++// the sprite. Pure geometry here; gl_backend.cpp (sharpness_overlay) finds the sprite and reads its texels.
++
++#include <algorithm>
++#include <array>
++#include <cmath>
++#include <cstddef>
++#include <cstdint>
++#include <optional>
++#include <span>
++
++namespace mhf::psp {
++
++// Where the game draws the white blade, in the quest HUD's layer at full size (measured with MHF_HUD_LOG, EU, 2026-12-13;
++// the outline and handle come next, at (60,29)-(104,41)): the box of its sprite in the 480x272 canvas.
++inline constexpr float kSharpnessBladeBox[4] = {60.0f, 32.0f, 104.0f, 40.0f};
++
++template <typename Box> bool is_sharpness_blade(const Box &b) {
++    return std::fabs(b.x1 - kSharpnessBladeBox[0]) < 1.5f && std::fabs(b.y1 - kSharpnessBladeBox[1]) < 1.5f &&
++           std::fabs(b.x2 - kSharpnessBladeBox[2]) < 1.5f && std::fabs(b.y2 - kSharpnessBladeBox[3]) < 1.5f;
++}
++
++// The columns of the blade in the picture: among `width` x `height` RGBA8 texels (rows from the top), the first and
++// past-the-last column with a texel more than a quarter opaque, as fractions of `width`. std::nullopt when none is.
++inline std::optional<std::array<float, 2>> blade_columns(std::span<const std::uint8_t> rgba, int width, int height) {
++    if (width <= 0 || height <= 0 || rgba.size() < static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4u) {
++        return std::nullopt;
++    }
++    int first = width, last = -1;
++    for (int y = 0; y < height; ++y) {
++        for (int x = 0; x < width; ++x) {
++            if (rgba[(static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(x)) * 4u + 3u] > 64u) {
++                first = std::min(first, x);
++                last = std::max(last, x);
++            }
++        }
++    }
++    if (last < first) return std::nullopt;
++    return std::array<float, 2>{static_cast<float>(first) / static_cast<float>(width),
++                                static_cast<float>(last + 1) / static_cast<float>(width)};
++}
++
++// A sprite drawn as triangles whose corners share two x and two u (an axis-aligned rectangle; x may run against u),
++// cut to the texture columns u0..u1: the corners outside are moved in, x with u. False (and the vertices left as they
++// were) when it is not such a rectangle or the columns miss it.
++template <typename Vertex> bool cut_sprite_to_columns(std::span<Vertex> sprite, float u0, float u1) {
++    if (sprite.size() < 3) return false;
++    float u_lo = sprite[0].u, u_hi = sprite[0].u, x_at_lo = sprite[0].x, x_at_hi = sprite[0].x;
++    for (const Vertex &v : sprite) {
++        if (v.u < u_lo) u_lo = v.u, x_at_lo = v.x;
++        if (v.u > u_hi) u_hi = v.u, x_at_hi = v.x;
++    }
++    if (u_hi - u_lo < 1e-6f) return false;
++    for (const Vertex &v : sprite) { // two columns only
++        const bool lo = std::fabs(v.u - u_lo) < 1e-6f, hi = std::fabs(v.u - u_hi) < 1e-6f;
++        if (!lo && !hi) return false;
++        if (std::fabs(v.x - (lo ? x_at_lo : x_at_hi)) > 1e-3f) return false;
++    }
++    const float a = std::max(std::min(u0, u1), u_lo), b = std::min(std::max(u0, u1), u_hi);
++    if (b - a < 1e-6f) return false;
++    const auto x_of = [&](float u) { return x_at_lo + (u - u_lo) / (u_hi - u_lo) * (x_at_hi - x_at_lo); };
++    for (Vertex &v : sprite) {
++        const float u = std::fabs(v.u - u_lo) < 1e-6f ? a : b;
++        v.x = x_of(u);
++        v.u = u;
++    }
++    return true;
++}
++
++// The parts to draw over the blade, in texture columns: `worn` from where what is left ends to the tip, and `edge`, a
++// thin band across that point (none when the colour is whole or gone). `blade` is the blade's columns (hilt side first:
++// blade[0] is at the hilt, blade[1] at the tip, whichever way u runs), `left` 0..1, `edge_width` in columns.
++struct BladeParts {
++    std::optional<std::array<float, 2>> worn, edge;
++};
++inline BladeParts blade_parts(std::array<float, 2> blade, float left, float edge_width) {
++    BladeParts parts;
++    left = std::clamp(left, 0.0f, 1.0f);
++    const float cut = blade[0] + (blade[1] - blade[0]) * left;
++    if (left < 1.0f) parts.worn = std::array<float, 2>{cut, blade[1]};
++    if (left > 0.0f && left < 1.0f) parts.edge = std::array<float, 2>{cut - edge_width * 0.5f, cut + edge_width * 0.5f};
++    return parts;
++}
++
++} // namespace mhf::psp
+diff --git a/platforms/psp/tests/test_sharpness_blade.cpp b/platforms/psp/tests/test_sharpness_blade.cpp
+new file mode 100644
+index 0000000..4b35da4
+--- /dev/null
++++ b/platforms/psp/tests/test_sharpness_blade.cpp
+@@ -0,0 +1,81 @@
++// The sharpness gauge on the game's blade (frontend/sharpness_blade.hpp): finding the blade's sprite, its columns in a
++// texture, and cutting the sprite to the worn part.
++
++#include "sharpness_blade.hpp"
++
++#include "check.hpp"
++
++#include <array>
++#include <vector>
++
++using namespace mhf::psp;
++
++namespace {
++
++struct Box {
++    float x1, y1, x2, y2;
++};
++struct Vertex {
++    float x, y, u, v;
++};
++
++// A sprite as the GE's two triangles, x from x1 to x2 with u from u1 to u2.
++std::array<Vertex, 6> sprite(float x1, float x2, float u1, float u2) {
++    const Vertex tl{x1, 32, u1, 0}, tr{x2, 32, u2, 0}, bl{x1, 40, u1, 1}, br{x2, 40, u2, 1};
++    return {tl, tr, br, tl, br, bl};
++}
++
++bool near(float a, float b) { return a > b - 1e-4f && a < b + 1e-4f; }
++
++} // namespace
++
++int main() {
++    // The blade's sprite, and nothing else in its corner (its outline is taller, the clock elsewhere).
++    MHF_CHECK(is_sharpness_blade(Box{60, 32, 104, 40}));
++    MHF_CHECK(is_sharpness_blade(Box{60.5f, 31.5f, 104, 40}));
++    MHF_CHECK(!is_sharpness_blade(Box{60, 29, 104, 41}));
++    MHF_CHECK(!is_sharpness_blade(Box{8, 8, 60, 56}));
++
++    // Its columns: the first and past-the-last column with a texel more than a quarter opaque.
++    {
++        const int w = 10, h = 2;
++        std::vector<std::uint8_t> rgba(w * h * 4, 0);
++        rgba[(0 * w + 3) * 4 + 3] = 255;  // row 0, column 3
++        rgba[(1 * w + 7) * 4 + 3] = 128;  // row 1, column 7
++        rgba[(1 * w + 9) * 4 + 3] = 40;   // too faint
++        const auto columns = blade_columns(rgba, w, h);
++        MHF_CHECK(columns && near((*columns)[0], 0.3f) && near((*columns)[1], 0.8f));
++        MHF_CHECK(!blade_columns(std::vector<std::uint8_t>(w * h * 4, 0), w, h));
++        MHF_CHECK(!blade_columns(rgba, w, h + 1)); // fewer texels than it says
++    }
++
++    // Cut to columns: x follows u, also when u runs against x.
++    {
++        auto s = sprite(60, 104, 0.0f, 1.0f);
++        MHF_CHECK(cut_sprite_to_columns(std::span<Vertex>(s), 0.5f, 0.75f));
++        for (const Vertex &v : s) MHF_CHECK((near(v.u, 0.5f) && near(v.x, 82)) || (near(v.u, 0.75f) && near(v.x, 93)));
++        auto flipped = sprite(60, 104, 1.0f, 0.0f);
++        MHF_CHECK(cut_sprite_to_columns(std::span<Vertex>(flipped), 0.75f, 0.5f));
++        for (const Vertex &v : flipped) MHF_CHECK((near(v.u, 0.5f) && near(v.x, 82)) || (near(v.u, 0.75f) && near(v.x, 71)));
++        auto outside = sprite(60, 104, 0.2f, 0.4f);
++        MHF_CHECK(!cut_sprite_to_columns(std::span<Vertex>(outside), 0.5f, 0.75f)); // misses it: left alone
++        MHF_CHECK(near(outside[0].x, 60) && near(outside[0].u, 0.2f));
++        auto slanted = sprite(60, 104, 0.0f, 1.0f);
++        slanted[1].x = 100; // not a rectangle
++        MHF_CHECK(!cut_sprite_to_columns(std::span<Vertex>(slanted), 0.5f, 0.75f));
++    }
++
++    // The parts: worn from where what is left ends to the tip, the edge across that point.
++    {
++        const BladeParts quarter = blade_parts({0.2f, 0.6f}, 0.25f, 0.02f); // hilt at 0.2, tip at 0.6
++        MHF_CHECK(quarter.worn && near((*quarter.worn)[0], 0.3f) && near((*quarter.worn)[1], 0.6f));
++        MHF_CHECK(quarter.edge && near((*quarter.edge)[0], 0.29f) && near((*quarter.edge)[1], 0.31f));
++        const BladeParts reversed = blade_parts({0.6f, 0.2f}, 0.25f, 0.02f); // u runs from the tip to the hilt
++        MHF_CHECK(reversed.worn && near((*reversed.worn)[0], 0.5f) && near((*reversed.worn)[1], 0.2f));
++        const BladeParts whole = blade_parts({0.2f, 0.6f}, 1.0f, 0.02f);
++        MHF_CHECK(!whole.worn && !whole.edge);
++        const BladeParts gone = blade_parts({0.2f, 0.6f}, 0.0f, 0.02f);
++        MHF_CHECK(gone.worn && near((*gone.worn)[0], 0.2f) && !gone.edge);
++    }
++    return 0;
++}
+-- 
+2.47.3
+

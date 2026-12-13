@@ -1,0 +1,59 @@
+From 72164c24fadcf8444d7b1e5605df63dfb54324f5 Mon Sep 17 00:00:00 2001
+From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 21:36:16 +0100
+Subject: [PATCH 04/11] mhfu: Change Equipment drawn white in the hall's box
+
+The hall's box menu reads its own text list, whose Change Equipment
+entry is the greyed text. With --hall-change-equipment, the lobby setup
+copies the village list's text id into it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ games/mhfu/host/main.cpp                  | 14 ++++++++++++++
+ games/mhfu/regions/ULES01213/symbols.toml |  2 ++
+ 2 files changed, 16 insertions(+)
+
+diff --git a/games/mhfu/host/main.cpp b/games/mhfu/host/main.cpp
+index f02829a..9bf5dfa 100644
+--- a/games/mhfu/host/main.cpp
++++ b/games/mhfu/host/main.cpp
+@@ -323,9 +323,23 @@ constexpr std::uint32_t kStagingSlot = 4;                 // the patches' slot:
+ constexpr std::uint32_t kStagingBlockSize = 0x30000;      // slot 0 takes 0x29000 in the hall
+ std::uint32_t g_staging_block = 0;
+ 
++// The hall's box menu takes its texts from its own list, whose Change Equipment text is drawn greyed; it gets the
++// village's, white like the other entries.
++void show_hall_change_equipment(psprecomp::GuestMemory &m) {
++    if constexpr (region::mh_box_menu_texts_village.has_value() && region::mh_box_menu_texts_hall.has_value()) {
++        constexpr std::uint32_t kChangeEquipmentEntry = 3 * 2;
++        const std::uint32_t village = *region::mh_box_menu_texts_village + kChangeEquipmentEntry;
++        const std::uint32_t hall = *region::mh_box_menu_texts_hall + kChangeEquipmentEntry;
++        if (!m.contains(village, 2) || !m.contains(hall, 2)) return;
++        const std::uint16_t text = m.load16(village);
++        if (m.load16(hall) != text) m.store16(hall, text);
++    }
++}
++
+ void on_lobby_model_memory_set(Runtime &rt, Context &) {
+     if constexpr (kHallEquipmentMapped) {
+         psprecomp::GuestMemory &m = rt.memory();
++        show_hall_change_equipment(m);
+         const std::uint32_t objects = m.load32(*region::mh_obj_manager);
+         if (objects == 0 || !m.contains(objects + kObjResourceFiles, 2 * 6 * kModelPieces)) return;
+         std::uint32_t total = 0;
+diff --git a/games/mhfu/regions/ULES01213/symbols.toml b/games/mhfu/regions/ULES01213/symbols.toml
+index a094482..d5d0541 100644
+--- a/games/mhfu/regions/ULES01213/symbols.toml
++++ b/games/mhfu/regions/ULES01213/symbols.toml
+@@ -49,6 +49,8 @@ mh_peer_table_ptr = 0x09A0B544 # the hall's peers: count (s8) at +0xEE3, 0xC8-by
+ mh_lobby_player_queue_ptr = 0x09B23690 # lobby_task's queue of player arrivals, departures and equipment swaps
+ mh_lobby_player_leave = 0x09A7CB38 # (queue, slot): queue a departure
+ mh_lobby_player_arrive = 0x09A7C9B8 # (queue, slot, peer entry + 0x20): queue an arrival
++mh_box_menu_texts_village = 0x09B05058 # lobby_task: the box menu's text ids (u16 x 6) at home
++mh_box_menu_texts_hall = 0x09B05068 # the same in the hall, where Change Equipment's text (entry 3) is the greyed one
+ mh_stage_gathering_nodes = 0x08869570 # (StageManager*, stage id) -> static nodes, stride24, x=-1 sentinel
+ mh_inventory_slot = 0x08856884 # (GameSys*, slot 0..24) -> {u16 item, u16 count}
+ 
+-- 
+2.47.3
+

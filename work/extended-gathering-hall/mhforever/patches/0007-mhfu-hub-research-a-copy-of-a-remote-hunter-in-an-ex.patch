@@ -1,0 +1,166 @@
+From 8d5452d54a097a7d866f0a3569ab3c147694daa8 Mon Sep 17 00:00:00 2001
+From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 12:32:51 +0100
+Subject: [PATCH 07/11] mhfu: hub research, a copy of a remote hunter in an
+ extra player slot (MHF_HALL_CLONE_TEST)
+
+Research only, off unless MHF_HALL_CLONE_TEST is set (4 or 5): in the hall, the lobby's arrival queue gets the first remote hunter's peer entry for player slot 4 or 5, and the test logs the queue's steps and the PlayerManager's slots to hub-test.log.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ games/mhfu/host/main.cpp | 93 +++++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 91 insertions(+), 2 deletions(-)
+
+diff --git a/games/mhfu/host/main.cpp b/games/mhfu/host/main.cpp
+index 5181ab3..8e02f22 100644
+--- a/games/mhfu/host/main.cpp
++++ b/games/mhfu/host/main.cpp
+@@ -41,6 +41,7 @@
+ #endif
+ #include "mhfu_region_data.hpp" // generated from this release's regions/<disc>/symbols.toml [data]
+ 
++#include <cstdarg>
+ #include <algorithm>
+ #include <array>
+ #include <atomic>
+@@ -322,6 +323,21 @@ constexpr std::uint32_t kModelPieces = 8;
+ constexpr std::uint32_t kStagingSlot = 4;                 // the patches' slot: free in the village and the hall
+ constexpr std::uint32_t kStagingBlockSize = 0x30000;      // slot 0 takes 0x29000 in the hall
+ std::uint32_t g_staging_block = 0;
++// Hub research (MHF_HALL_CLONE_TEST=1): a copy of the first remote hunter, put in player slot 5 to see whether the hall
++// shows a hunter beyond its 4 slots. Slot 5 gets model memory of its own, as slot 4 does.
++// MHF_HALL_CLONE_TEST=4 uses slot 4, the staging slot (its model memory is set up already); 5 gets a block of its own.
++std::uint32_t clone_slot() {
++    static const std::uint32_t slot = [] {
++        const char *v = std::getenv("MHF_HALL_CLONE_TEST");
++        return v != nullptr && v[0] == '5' ? 5u : 4u;
++    }();
++    return slot;
++}
++std::uint32_t g_clone_block = 0;
++bool clone_test() {
++    static const bool on = std::getenv("MHF_HALL_CLONE_TEST") != nullptr;
++    return on;
++}
+ 
+ // The hall's box menu takes its texts from its own list, whose Change Equipment text is drawn greyed; it gets the
+ // village's, white like the other entries.
+@@ -352,10 +368,12 @@ void on_lobby_model_memory_set(Runtime &rt, Context &) {
+             return;
+         }
+         if (g_staging_block == 0) return; // reserved at start (reserve_staging_block)
+-        std::uint32_t at = g_staging_block;
++        for (const auto [slot, block] : {std::pair{kStagingSlot, g_staging_block}, std::pair{5u, g_clone_block}}) {
++        if (block == 0) continue;
++        std::uint32_t at = block;
+         for (std::uint32_t piece = 0; piece < kModelPieces; ++piece) {
+             const std::uint32_t size = m.load32(objects + kObjMapEntries + piece * 8 + 4);
+-            const std::uint32_t entry = kStagingSlot * kModelPieces + piece;
++            const std::uint32_t entry = slot * kModelPieces + piece;
+             m.store8(objects + kObjMapEntries + entry * 8, 1);
+             m.store32(objects + kObjMapEntries + entry * 8 + 4, size);
+             m.store32(objects + kObjResourceAddresses + entry * 4, at);
+@@ -364,6 +382,7 @@ void on_lobby_model_memory_set(Runtime &rt, Context &) {
+             m.store16(objects + kObjResourceFiles + entry * 2, 0xFFFF);
+             at += (size + 63u) & ~63u;
+         }
++        }
+     }
+ }
+ 
+@@ -374,6 +393,10 @@ void reserve_staging_block(Runtime &rt) {
+     if (const auto block = rt.allocate_user_block("hall equipment staging slot", kStagingBlockSize)) g_staging_block = *block;
+     std::fprintf(stderr, "[hall-equipment] staging slot memory at 0x%08X (user partition had 0x%X free)\n", g_staging_block,
+                  free_before);
++    if (clone_test() && clone_slot() == 5) {
++        if (const auto block = rt.allocate_user_block("hub research clone slot", kStagingBlockSize)) g_clone_block = *block;
++        std::fprintf(stderr, "[hub] clone slot 5 memory at 0x%08X (0x%X free after)\n", g_clone_block, rt.user_free());
++    }
+ }
+ 
+ // The others see a hunter's equipment only from the block the game sends when the hunter enters the hall. After a swap
+@@ -455,8 +478,73 @@ void on_adhoc_message(Runtime &rt, const std::array<std::uint8_t, 6> &source, st
+ }
+ 
+ // Each frame in the hall (a0 the lobby object): a hunter whose equipment changed leaves its slot and arrives again.
++// The hub test's own log (hub-test.log next to the game), as two games on one PC share game.log.
++void hub_log(const char *format, ...) {
++    static std::FILE *file = std::fopen("hub-test.log", "a");
++    char line[512];
++    va_list args;
++    va_start(args, format);
++    std::vsnprintf(line, sizeof line, format, args);
++    va_end(args);
++    std::fputs(line, stderr);
++    if (file != nullptr) {
++        std::fputs(line, file);
++        std::fflush(file);
++    }
++}
++
++void hub_clone_test(Runtime &rt, Context &ctx) {
++    static bool done = false;
++    static std::uint32_t frames = 0;
++    psprecomp::GuestMemory &m = rt.memory();
++    const std::uint32_t manager = m.load32(*region::mh_player_manager);
++    const std::uint32_t queue_now = m.load32(*region::mh_lobby_player_queue_ptr);
++    const std::uint32_t table_now = m.load32(*region::mh_peer_table_ptr);
++    static std::uint32_t calls = 0;
++    if (++calls % 300 == 1) {
++        hub_log("[hub] call %u: done %d, peers %d, waited %u, staging 0x%08X\n", calls, done ? 1 : 0,
++                table_now == 0 ? -1 : static_cast<std::int8_t>(m.load8(table_now + kPeerCount)), frames, g_staging_block);
++    }
++    if (done) {
++        ++frames;
++        // The lobby's queue: 8 entries of 0x84 bytes {u32 kind, u32 slot, ...}, the head one in progress, its step at +0x420.
++        if (queue_now != 0 && frames <= 900 && frames % 5 == 0) {
++            static std::uint32_t last[3] = {~0u, ~0u, ~0u};
++            const std::uint32_t now[3] = {m.load32(queue_now), m.load32(queue_now + 4), m.load32(queue_now + 0x420)};
++            if (now[0] != last[0] || now[1] != last[1] || now[2] != last[2]) {
++                hub_log("[hub] frame %u: queue head kind %u slot %u step %u\n", frames, now[0], now[1], now[2]);
++                std::copy(now, now + 3, last);
++            }
++        }
++        if (frames % 150 == 0 && m.contains(manager + 12, 24)) {
++            std::string line = "[hub] players:";
++            for (std::uint32_t k = 0; k < 6; ++k) {
++                char part[24];
++                std::snprintf(part, sizeof part, " %u=%08X", k, m.load32(manager + 12 + k * 4));
++                line += part;
++            }
++            hub_log("%s peers %d\n", line.c_str(), table_now == 0 ? -1 : static_cast<std::int8_t>(m.load8(table_now + kPeerCount)));
++        }
++        return;
++    }
++    const std::uint32_t table = m.load32(*region::mh_peer_table_ptr);
++    const std::uint32_t queue = m.load32(*region::mh_lobby_player_queue_ptr);
++    const bool memory_ready = clone_slot() == 4 ? g_staging_block != 0 : g_clone_block != 0;
++    if (table == 0 || queue == 0 || !memory_ready || static_cast<std::int8_t>(m.load8(table + kPeerCount)) < 1) return;
++    if (++frames < 300) return; // let the real hunter arrive first
++    done = true;
++    frames = 0;
++    Context call = ctx;
++    call.gpr[4] = queue;
++    call.gpr[5] = clone_slot();
++    call.gpr[6] = table + kPeerEntries + 0x20;
++    rt.call(call, *region::mh_lobby_player_arrive);
++    hub_log("[hub] clone of the first remote hunter queued in slot %u\n", clone_slot());
++}
++
+ void on_lobby_peers_update(Runtime &rt, Context &ctx) {
+     if constexpr (kHallAppearanceMapped) {
++        if (clone_test()) hub_clone_test(rt, ctx);
+         if (g_appearance_reloads.empty()) return;
+         psprecomp::GuestMemory &m = rt.memory();
+         const std::uint32_t lobby = ctx.gpr[4];
+@@ -1631,6 +1719,7 @@ int main(int argc, char **argv) {
+             if constexpr (kHallAppearanceMapped) {
+                 runtime.set_adhoc_message_handler(&on_adhoc_message);
+                 runtime.register_hook("mh_lobby_peers_update", &on_lobby_peers_update);
++                if (clone_test()) hub_log("[hub] test on: slot %u, staging 0x%08X\n", clone_slot(), g_staging_block);
+             }
+         } else if (hall_change_equipment) {
+             std::fprintf(stderr, "[mhfu] --hall-change-equipment: not mapped for this release, ignored\n");
+-- 
+2.47.3
+

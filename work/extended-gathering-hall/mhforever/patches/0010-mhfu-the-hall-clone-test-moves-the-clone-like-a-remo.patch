@@ -1,0 +1,106 @@
+From d4dfe86019dd16997a1c3e36f7b1cc36e59ece00 Mon Sep 17 00:00:00 2001
+From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 14:22:40 +0100
+Subject: [PATCH 10/11] mhfu: the hall clone test moves the clone like a remote
+ hunter
+
+A remote hunter is moved by the lobby (09AAE308) from its network block at
++0x650 (target, velocity, counter, state). The clone copies the source
+hunter's block (MHF_HALL_CLONE_SOURCE, target 80 units aside) and is put at
+its target once when created far from it. MHF_HUB_DUMP dumps the Players.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ games/mhfu/host/main.cpp | 62 ++++++++++++++++++++++++++++++----------
+ 1 file changed, 47 insertions(+), 15 deletions(-)
+
+diff --git a/games/mhfu/host/main.cpp b/games/mhfu/host/main.cpp
+index 3d7b0fe..1e98a92 100644
+--- a/games/mhfu/host/main.cpp
++++ b/games/mhfu/host/main.cpp
+@@ -403,20 +403,36 @@ void on_player_draw(Runtime &rt, Context &) {
+     if (manager == 0 || !m.contains(manager + 12, 24)) return;
+     const std::uint32_t clone = m.load32(manager + 12 + clone_slot() * 4);
+     if (clone == 0 || !m.contains(clone, 0x240)) return;
+-    // ObjBase: position at +0x200 and next_position at +0x210 (what the camera culling reads), scale at +0x220, alpha at
+-    // +0x230. The clone follows slot 1's hunter, 80 units to its side.
+-    const std::uint32_t source = m.load32(manager + 12 + 4);
+-    if (source != 0 && m.contains(source, 0x240)) {
+-        for (std::uint32_t field : {0x200u, 0x210u}) {
+-            float x;
+-            const std::uint32_t xs = m.load32(source + field);
+-            std::memcpy(&x, &xs, 4);
+-            x += 80.0f;
+-            std::uint32_t moved;
+-            std::memcpy(&moved, &x, 4);
+-            m.store32(clone + field, moved);
+-            m.store32(clone + field + 4, m.load32(source + field + 4));
+-            m.store32(clone + field + 8, m.load32(source + field + 8));
++    // A remote hunter's network state is the block at +0x650: target position (+0x650/+0x658), velocity (+0x660/+0x668),
++    // a counter (+0x670) and a state (+0x684: 1 standing, 2 moving). The clone gets the source hunter's block, its target
++    // 80 units aside (MHF_HALL_CLONE_SOURCE, slot 1 by default), and the game moves and animates it like a remote hunter.
++    static const std::uint32_t source_slot = [] {
++        const char *v = std::getenv("MHF_HALL_CLONE_SOURCE");
++        return v != nullptr && *v >= '1' && *v <= '3' ? static_cast<std::uint32_t>(*v - '0') : 1u;
++    }();
++    const std::uint32_t source = m.load32(manager + 12 + source_slot * 4);
++    if (source != 0 && m.contains(source, 0x6A0)) {
++        for (std::uint32_t b = 0x650; b < 0x690; b += 4) m.store32(clone + b, m.load32(source + b));
++        float x;
++        const std::uint32_t xs = m.load32(source + 0x650);
++        std::memcpy(&x, &xs, 4);
++        x += 80.0f;
++        std::uint32_t moved;
++        std::memcpy(&moved, &x, 4);
++        m.store32(clone + 0x650, moved);
++        // Created outside the room, the clone never reaches its target: when it is far from it, put it there.
++        float cx, cz, tz;
++        const std::uint32_t cxs = m.load32(clone + 0x200), czs = m.load32(clone + 0x208), tzs = m.load32(clone + 0x658);
++        std::memcpy(&cx, &cxs, 4);
++        std::memcpy(&cz, &czs, 4);
++        std::memcpy(&tz, &tzs, 4);
++        if ((cx - x) * (cx - x) + (cz - tz) * (cz - tz) > 500.0f * 500.0f) {
++            for (std::uint32_t field : {0x200u, 0x210u}) {
++                m.store32(clone + field, moved);
++                m.store32(clone + field + 4, m.load32(clone + 0x654));
++                m.store32(clone + field + 8, tzs);
++            }
++            hub_log("[hub] clone put at its target (%.0f, %.0f)\n", x, tz);
+         }
+     }
+     static std::uint32_t calls = 0;
+@@ -428,7 +444,10 @@ void on_player_draw(Runtime &rt, Context &) {
+             const std::uint32_t w = source != 0 || k >= 4 ? m.load32(at[k]) : 0;
+             std::memcpy(&v[k], &w, 4);
+         }
+-        hub_log("[hub] draw hook %u: clone flags %X; slot 1 position (%.0f,%.0f,%.0f) scale %.2f; clone (%.0f,%.0f,%.0f) scale %.2f\n",
++        hub_log("[hub] draw hook %u: +0x280 %02X/%02X, +0x299 %02X/%02X, +0x288 %08X/%08X, +0x684 %X/%X\n", calls,
++                m.load8(source + 0x280), m.load8(clone + 0x280), m.load8(source + 0x299), m.load8(clone + 0x299),
++                m.load32(source + 0x288), m.load32(clone + 0x288), m.load16(source + 0x684), m.load16(clone + 0x684));
++        hub_log("[hub] draw hook %u: clone flags %X; source position (%.0f,%.0f,%.0f) scale %.2f; clone (%.0f,%.0f,%.0f) scale %.2f\n",
+                 calls, m.load32(clone + 4), v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]);
+     }
+     m.store32(clone + 4, m.load32(clone + 4) & ~4u);
+@@ -591,6 +610,19 @@ void hub_clone_test(Runtime &rt, Context &ctx) {
+                 line += part;
+             }
+             hub_log("%s peers %d\n", line.c_str(), table_now == 0 ? -1 : static_cast<std::int8_t>(m.load8(table_now + kPeerCount)));
++            // MHF_HUB_DUMP: each tick, the Player objects of slots 1, 2 and the clone go to hub-dump-<tick>-<slot>.bin.
++            if (std::getenv("MHF_HUB_DUMP") != nullptr) {
++                for (std::uint32_t k : {1u, 2u, clone_slot()}) {
++                    const std::uint32_t player = m.load32(manager + 12 + k * 4);
++                    if (player == 0 || !m.contains(player, 0x11C0)) continue;
++                    char name[48];
++                    std::snprintf(name, sizeof name, "hub-dump-%04u-%u.bin", frames / 150, k);
++                    if (std::FILE *f = std::fopen(name, "wb")) {
++                        for (std::uint32_t b = 0; b < 0x11C0; ++b) std::fputc(m.load8(player + b), f);
++                        std::fclose(f);
++                    }
++                }
++            }
+             // Draw state: drawFlags at +4 (1 active, 4 skip draw), objListId at +0x1C0, and the PLAYER list (ObjManager +0x80030, next at +0x1C4).
+             std::string draw = "[hub] draw:";
+             for (std::uint32_t k = 0; k < 6; ++k) {
+-- 
+2.47.3
+

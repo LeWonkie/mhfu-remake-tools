@@ -1,0 +1,274 @@
+From 3a9eb4a61f7f264638cb132f79a2bd7e03afede4 Mon Sep 17 00:00:00 2001
+From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 20:33:20 +0100
+Subject: [PATCH 02/11] mhfu: others see a hall equipment change
+
+The game sends a hunter's look only when the hunter enters the hall.
+After a swap the game program now sends its own message, the six
+equipment entries, on the game's datagram socket (new runtime API:
+send_adhoc_message, and a handler that takes such messages before the
+game reads them). The receiving program writes them into that hunter's
+peer entry and, from the lobby's per-frame peer function, queues the
+hunter's departure and arrival, which reload the model from the entry.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ games/mhfu/host/main.cpp                      | 119 ++++++++++++++++++
+ games/mhfu/regions/ULES01213/symbols.toml     |   6 +
+ .../psp/runtime/include/mhf/psp/runtime.hpp   |   7 ++
+ platforms/psp/runtime/src/hle_net.cpp         |   6 +
+ platforms/psp/runtime/src/hle_net.hpp         |   3 +
+ platforms/psp/runtime/src/hle_net_sockets.cpp |  15 +++
+ 6 files changed, 156 insertions(+)
+
+diff --git a/games/mhfu/host/main.cpp b/games/mhfu/host/main.cpp
+index 9825126..f02829a 100644
+--- a/games/mhfu/host/main.cpp
++++ b/games/mhfu/host/main.cpp
+@@ -362,11 +362,126 @@ void reserve_staging_block(Runtime &rt) {
+                  free_before);
+ }
+ 
++// The others see a hunter's equipment only from the block the game sends when the hunter enters the hall. After a swap
++// the game program sends its own message (Runtime::send_adhoc_message): the 6 equipment entries. Each receiving
++// program writes them into that hunter's peer entry and, in the lobby, has the game queue the hunter's departure and
++// arrival, which load the model again from the entry, as when someone leaves and comes back.
++constexpr std::uint32_t kGameSysEquipment = 0x4C0;   // 6 entries of 12 bytes {u8 kind, u8 piece, u16 id, ...}
++constexpr std::uint32_t kEquipmentEntries = 6, kEquipmentEntrySize = 12;
++constexpr std::uint32_t kPeerCount = 0xEE3, kPeerEntries = 0x57C, kPeerEntrySize = 0xC8, kPeerEquipment = 0x40;
++constexpr std::uint32_t kLobbySlotMacs = 0x50;       // lobby object: the MAC of each player slot, 8 bytes apart
++constexpr std::uint8_t kMessageEquipment = 'E', kMessageVersion = 1;
++constexpr std::size_t kEquipmentMessageSize = 8 + kEquipmentEntries * kEquipmentEntrySize;
++constexpr bool kHallAppearanceMapped = region::mh_game_sys_ptr && region::mh_peer_table_ptr &&
++                                       region::mh_lobby_player_queue_ptr && region::mh_lobby_player_leave &&
++                                       region::mh_lobby_player_arrive;
++std::vector<std::array<std::uint8_t, 6>> g_appearance_reloads; // hunters whose entry changed, for the lobby
++
++std::string mac_text(const std::array<std::uint8_t, 6> &mac) {
++    char text[18];
++    std::snprintf(text, sizeof text, "%02x:%02x:%02x:%02x:%02x:%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
++    return text;
++}
++
++void send_equipment_message(Runtime &rt) {
++    if constexpr (kHallAppearanceMapped) {
++        psprecomp::GuestMemory &m = rt.memory();
++        const std::uint32_t game = m.load32(*region::mh_game_sys_ptr);
++        if (game == 0 || !m.contains(game + kGameSysEquipment, kEquipmentEntries * kEquipmentEntrySize)) return;
++        std::vector<std::uint8_t> message(kEquipmentMessageSize, 0);
++        std::copy(Runtime::kAdhocMessageMagic.begin(), Runtime::kAdhocMessageMagic.end(), message.begin());
++        message[4] = kMessageEquipment;
++        message[5] = kMessageVersion;
++        for (std::uint32_t i = 0; i < kEquipmentEntries * kEquipmentEntrySize; ++i) message[8 + i] = m.load8(game + kGameSysEquipment + i);
++        rt.send_adhoc_message(std::move(message));
++        std::fprintf(stderr, "[hall-equipment] equipment sent to the hall (weapon %04X)\n", m.load16(game + kGameSysEquipment + 2));
++    }
++}
++
++// The peer entry of `mac`, or 0.
++std::uint32_t find_peer(psprecomp::GuestMemory &m, const std::array<std::uint8_t, 6> &mac) {
++    const std::uint32_t table = m.load32(*region::mh_peer_table_ptr);
++    if (table == 0 || !m.contains(table, kPeerEntries + 4 * kPeerEntrySize)) return 0;
++    const auto count = static_cast<std::int8_t>(m.load8(table + kPeerCount));
++    for (int i = 0; i < count && i < 4; ++i) {
++        const std::uint32_t entry = table + kPeerEntries + static_cast<std::uint32_t>(i) * kPeerEntrySize;
++        bool same = true;
++        for (std::uint32_t b = 0; b < 6 && same; ++b) same = m.load8(entry + b) == mac[b];
++        if (same) return entry;
++    }
++    return 0;
++}
++
++void on_adhoc_message(Runtime &rt, const std::array<std::uint8_t, 6> &source, std::span<const std::uint8_t> message) {
++    if constexpr (kHallAppearanceMapped) {
++        if (message.size() < kEquipmentMessageSize || message[4] != kMessageEquipment || message[5] != kMessageVersion) return;
++        psprecomp::GuestMemory &m = rt.memory();
++        const std::uint32_t entry = find_peer(m, source);
++        if (entry == 0) {
++            std::fprintf(stderr, "[hall-equipment] equipment from %s, not in the hall's peers\n", mac_text(source).c_str());
++            return;
++        }
++        bool changed = false;
++        for (std::uint32_t i = 0; i < kEquipmentEntries; ++i) { // matched by piece (byte 1), whatever the order
++            const std::uint8_t *in = message.data() + 8 + i * kEquipmentEntrySize;
++            for (std::uint32_t j = 0; j < kEquipmentEntries; ++j) {
++                const std::uint32_t slot = entry + kPeerEquipment + j * kEquipmentEntrySize;
++                if (m.load8(slot + 1) != in[1]) continue;
++                for (std::uint32_t b = 0; b < kEquipmentEntrySize; ++b) {
++                    if (m.load8(slot + b) != in[b]) { m.store8(slot + b, in[b]); changed = true; }
++                }
++                break;
++            }
++        }
++        std::fprintf(stderr, "[hall-equipment] equipment from %s%s\n", mac_text(source).c_str(), changed ? ", reloading its model" : ", unchanged");
++        if (changed && std::find(g_appearance_reloads.begin(), g_appearance_reloads.end(), source) == g_appearance_reloads.end()) {
++            g_appearance_reloads.push_back(source);
++        }
++    }
++}
++
++// Each frame in the hall (a0 the lobby object): a hunter whose equipment changed leaves its slot and arrives again.
++void on_lobby_peers_update(Runtime &rt, Context &ctx) {
++    if constexpr (kHallAppearanceMapped) {
++        if (g_appearance_reloads.empty()) return;
++        psprecomp::GuestMemory &m = rt.memory();
++        const std::uint32_t lobby = ctx.gpr[4];
++        const std::uint32_t queue = m.load32(*region::mh_lobby_player_queue_ptr);
++        if (queue == 0 || !m.contains(lobby + kLobbySlotMacs, 4 * 8)) return;
++        for (auto it = g_appearance_reloads.begin(); it != g_appearance_reloads.end();) {
++            const std::uint32_t entry = find_peer(m, *it);
++            int slot = 0;
++            for (int k = 1; k < 4 && slot == 0 && entry != 0; ++k) {
++                bool same = true;
++                for (std::uint32_t b = 0; b < 6 && same; ++b) same = m.load8(lobby + kLobbySlotMacs + k * 8 + b) == (*it)[b];
++                if (same) slot = k;
++            }
++            if (slot == 0) {
++                std::fprintf(stderr, "[hall-equipment] %s has no player slot, no reload\n", mac_text(*it).c_str());
++                it = g_appearance_reloads.erase(it);
++                continue;
++            }
++            Context call = ctx;
++            call.gpr[4] = queue;
++            call.gpr[5] = static_cast<std::uint32_t>(slot);
++            rt.call(call, *region::mh_lobby_player_leave);
++            call = ctx;
++            call.gpr[4] = queue;
++            call.gpr[5] = static_cast<std::uint32_t>(slot);
++            call.gpr[6] = entry + 0x20;
++            rt.call(call, *region::mh_lobby_player_arrive);
++            std::fprintf(stderr, "[hall-equipment] %s: slot %d leaves and arrives again\n", mac_text(*it).c_str(), slot);
++            it = g_appearance_reloads.erase(it);
++        }
++    }
++}
++
+ // The copy's mode (a3) is set in the call's delay slot from its source slot (a2), which mh_equip_swap_copy_source made
+ // 4: mode 1 is the home swap's, which trades only the pieces both slots hold.
+ void on_model_slots_copy(Runtime &rt, Context &ctx) {
+     if (ctx.gpr[6] != kStagingSlot || ctx.gpr[7] != kStagingSlot) return;
+     ctx.gpr[7] = 1;
++    send_equipment_message(rt);
+     if (std::getenv("MHF_HALL_EQUIPMENT_DEBUG") == nullptr) return;
+     psprecomp::GuestMemory &m = rt.memory();
+     const std::uint32_t objects = ctx.gpr[4];
+@@ -1360,6 +1475,10 @@ int main(int argc, char **argv) {
+             reserve_staging_block(runtime);
+             runtime.register_hook("mh_lobby_model_memory_set", &on_lobby_model_memory_set);
+             runtime.register_hook("mh_model_slots_copy", &on_model_slots_copy);
++            if constexpr (kHallAppearanceMapped) {
++                runtime.set_adhoc_message_handler(&on_adhoc_message);
++                runtime.register_hook("mh_lobby_peers_update", &on_lobby_peers_update);
++            }
+         } else if (hall_change_equipment) {
+             std::fprintf(stderr, "[mhfu] --hall-change-equipment: not mapped for this release, ignored\n");
+         }
+diff --git a/games/mhfu/regions/ULES01213/symbols.toml b/games/mhfu/regions/ULES01213/symbols.toml
+index 1227829..a094482 100644
+--- a/games/mhfu/regions/ULES01213/symbols.toml
++++ b/games/mhfu/regions/ULES01213/symbols.toml
+@@ -44,6 +44,11 @@ mh_gathering_interact = 0x09AA6D70 # (Player*, mode=2): stock gathering, validat
+ mh_gathering_dynamic_nodes = 0x09A4F060 # pointer; 20 dynamic nodes at +4, stride32 (corpse/tail targets)
+ mh_stage_manager = 0x08A62C7C # StageManager*; static gathering lists
+ mh_obj_manager = 0x08A62C5C # ObjManager*; its model memory tables start at +0x80000 (--hall-change-equipment)
++mh_game_sys_ptr = 0x089CC438 # GameSys*; the player's equipment (6 x 12 bytes, weapon first) at +0x4C0
++mh_peer_table_ptr = 0x09A0B544 # the hall's peers: count (s8) at +0xEE3, 0xC8-byte entries at +0x57C (MAC, name, look)
++mh_lobby_player_queue_ptr = 0x09B23690 # lobby_task's queue of player arrivals, departures and equipment swaps
++mh_lobby_player_leave = 0x09A7CB38 # (queue, slot): queue a departure
++mh_lobby_player_arrive = 0x09A7C9B8 # (queue, slot, peer entry + 0x20): queue an arrival
+ mh_stage_gathering_nodes = 0x08869570 # (StageManager*, stage id) -> static nodes, stride24, x=-1 sentinel
+ mh_inventory_slot = 0x08856884 # (GameSys*, slot 0..24) -> {u16 item, u16 count}
+ 
+@@ -229,6 +234,7 @@ mh_equip_swap_copy_source         = "lobby_task.ovl 0x09A7E05C immediate 4"  # O
+ mh_equip_swap_release_slot        = "lobby_task.ovl 0x09A7E0A0 immediate 4"  # PlayerManager::releasePlayer(slot)
+ mh_lobby_model_memory_set   = "lobby_task.ovl 0x09A6C7DC call" # ObjManager::setFixMemoryMap has given slots 0-3 memory
+ mh_model_slots_copy         = "executable 0x08867058 call"     # ObjManager slot copy entry (a1 to, a2 from, a3 mode)
++mh_lobby_peers_update       = "lobby_task.ovl 0x09A6DDD0 call" # each frame in the hall: a0 the lobby, its slot MACs at +0x50 + slot * 8
+ 
+ # Call patches (docs/04-recompiler.md section 6), registered by --analog-camera (found 2026-11-08 in a quest with
+ # PPSSPP's debugger). All three are in the camera's d-pad code, which runs only where the d-pad moves the camera.
+diff --git a/platforms/psp/runtime/include/mhf/psp/runtime.hpp b/platforms/psp/runtime/include/mhf/psp/runtime.hpp
+index e96b562..ca0654d 100644
+--- a/platforms/psp/runtime/include/mhf/psp/runtime.hpp
++++ b/platforms/psp/runtime/include/mhf/psp/runtime.hpp
+@@ -206,6 +206,13 @@ public:
+     // once in the village, after the game left the hall or the quest it is in otherwise. adhoc_server() is the one
+     // chosen; adhoc_server_pending() says it is still waiting.
+     void set_adhoc_server(std::string_view server);
++    // Messages between game programs (not the game's own), on the game's datagram socket: they start with
++    // kAdhocMessageMagic, which no datagram of the game does. send_adhoc_message queues one for every player of the group,
++    // sent with the game's next datagram; a received one goes to the handler and never to the game.
++    using AdhocMessageHandler = void (*)(Runtime &, const std::array<std::uint8_t, 6> &source, std::span<const std::uint8_t> message);
++    static constexpr std::array<std::uint8_t, 4> kAdhocMessageMagic{'M', 'H', 'F', 'X'};
++    void set_adhoc_message_handler(AdhocMessageHandler handler);
++    void send_adhoc_message(std::vector<std::uint8_t> message);
+     [[nodiscard]] std::string adhoc_server();
+     [[nodiscard]] bool adhoc_server_pending();
+     // Prints the PSP threads and what they wait for to stderr (debugging hangs).
+diff --git a/platforms/psp/runtime/src/hle_net.cpp b/platforms/psp/runtime/src/hle_net.cpp
+index 1fe33e8..a1e7a64 100644
+--- a/platforms/psp/runtime/src/hle_net.cpp
++++ b/platforms/psp/runtime/src/hle_net.cpp
+@@ -406,6 +406,12 @@ void Runtime::set_adhoc_room(std::string_view code) {
+ 
+ std::string Runtime::adhoc_room() { return hle::net_state(*this).room; }
+ 
++void Runtime::set_adhoc_message_handler(AdhocMessageHandler handler) { hle::net_state(*this).host_handler = handler; }
++
++void Runtime::send_adhoc_message(std::vector<std::uint8_t> message) {
++    hle::net_state(*this).host_outbox.push_back(std::move(message));
++}
++
+ void Runtime::set_adhoc_server(std::string_view server) {
+     hle::NetState &s = hle::net_state(*this);
+     const std::string text(server);
+diff --git a/platforms/psp/runtime/src/hle_net.hpp b/platforms/psp/runtime/src/hle_net.hpp
+index da02cf6..34363c3 100644
+--- a/platforms/psp/runtime/src/hle_net.hpp
++++ b/platforms/psp/runtime/src/hle_net.hpp
+@@ -44,6 +44,9 @@ struct NetState {
+     std::string next_server; // Runtime::set_adhoc_server, waiting for the game to be in no hall (server_pending)
+     bool server_pending = false;
+     adhoc::Mac mac{};
++    // Runtime::send_adhoc_message: waiting for the game's next datagram, which says the socket and port to use.
++    std::vector<std::vector<std::uint8_t>> host_outbox;
++    Runtime::AdhocMessageHandler host_handler = nullptr;
+     std::int32_t discover_status = kDiscoverNone;
+     std::uint32_t discover_params = 0;
+     bool discover_stopping = false;
+diff --git a/platforms/psp/runtime/src/hle_net_sockets.cpp b/platforms/psp/runtime/src/hle_net_sockets.cpp
+index 85a64df..ff91969 100644
+--- a/platforms/psp/runtime/src/hle_net_sockets.cpp
++++ b/platforms/psp/runtime/src/hle_net_sockets.cpp
+@@ -170,6 +170,16 @@ void PdpSend(Runtime &rt, Context &ctx) {
+             return ret(ctx, result);
+         }
+     }
++    // The game program's own messages (Runtime::send_adhoc_message) go out on the socket and port of the game's broadcasts.
++    if (is_broadcast(destination) && !s.host_outbox.empty()) {
++        for (const auto &message : s.host_outbox) {
++            for (const ad::Peer &peer : s.adhocctl->peers()) {
++                (void)s.sockets->pdp_send(id, peer.mac, port, message.data(), static_cast<std::uint32_t>(message.size()));
++            }
++        }
++        NET_TRACE("sent %zu game program message(s) to %zu player(s)", s.host_outbox.size(), s.adhocctl->peers().size());
++        s.host_outbox.clear();
++    }
+     ret(ctx, 0);
+ }
+ 
+@@ -195,6 +205,11 @@ void PdpRecv(Runtime &rt, Context &ctx) {
+     }, "sceNetAdhocPdpRecv", id);
+     s.note_datagram('r', result, length);
+     if (result == 0 && net_tracing_packets()) net_trace_packet("recv", static_cast<double>(rt.now_us()) / 1e6, id, buffer.data(), length);
++    if (result == 0 && s.host_handler != nullptr && length >= Runtime::kAdhocMessageMagic.size() &&
++        std::equal(Runtime::kAdhocMessageMagic.begin(), Runtime::kAdhocMessageMagic.end(), buffer.begin())) {
++        s.host_handler(rt, source, std::span<const std::uint8_t>(buffer.data(), length));
++        return ret(ctx, se::kWouldBlock); // the game program's message, not the game's: nothing for the game this time
++    }
+     if (result == 0) {
+         write_mac(rt, mac_address, source);
+         rt.memory().store16(port_address, port);
+-- 
+2.47.3
+
