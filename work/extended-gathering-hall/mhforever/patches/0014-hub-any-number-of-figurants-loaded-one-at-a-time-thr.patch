@@ -1,7 +1,7 @@
 From 84e1435c71861f75f054cb3dcdd794aca74a40ad Mon Sep 17 00:00:00 2001
 From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
 Date: Sun, 13 Dec 2026 18:32:41 +0100
-Subject: [PATCH 14/15] hub: any number of figurants, loaded one at a time
+Subject: [PATCH 14/18] hub: any number of figurants, loaded one at a time
  through player slot 5
 
 A figurant no longer needs a player slot of its own: slot 5 is a loading bay.

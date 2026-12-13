@@ -1,7 +1,7 @@
 From d567f68a14c14bc59ccb0402a89cc16be791d174 Mon Sep 17 00:00:00 2001
 From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
 Date: Sun, 13 Dec 2026 19:24:29 +0100
-Subject: [PATCH 15/15] hub: name labels for every figurant; a figurant leaves
+Subject: [PATCH 15/18] hub: name labels for every figurant; a figurant leaves
  the bay once its models are loaded
 
 The cockpit's label loop runs past the 6 player slots: index 6 on are the

@@ -24,6 +24,7 @@ Seule la version européenne **ULES01213 v1.01** est prise en charge pour l'inst
 | 0012 | `--hall-hub` : un 5ᵉ chasseur dans le hall. Le jeu voit 3 autres joueurs ; un joueur de plus lui est caché et s'affiche comme « figurant » dans l'emplacement 5, avec son apparence, son nom, ses déplacements et ses animations, transmis par des messages `MHFX` (types `A` et `P`). Testé avec 5 instances. Tous les joueurs doivent avoir cette version. |
 | 0013 | Correctif de `--hall-hub` : tous les joueurs montrent au jeu les mêmes joueurs (tri par MAC, groupes de 4), sinon l'échange d'arrivée du jeu échouait d'un seul côté ; un joueur seul dans son groupe envoie et reçoit quand même les messages `MHFX`. |
 | 0014–0015 | `--hall-hub` à N joueurs : les figurants n'ont plus besoin d'emplacement de joueur. L'emplacement 5 sert de « quai de chargement » : chaque figurant y est chargé avec sa propre mémoire de modèle et de VRAM, puis en est sorti ; le jeu continue de le mettre à jour et de le dessiner. Jusqu'à 16 figurants, avec étiquette de nom. `--hall-hub` tourne en 64 Mo (PSP-2000). |
+| 0016–0018 | Correctifs testés sous Windows et Linux : groupes classés à l'ancienneté dans le groupe ad hoc (message `S`, plus de changement de groupe quand un joueur arrive) ; un départ annoncé pour une IP partagée ne vide plus la liste ; les figurants sortis du quai sont replacés et reposés à chaque image (`player_modify`, cheveux), sinon leur modèle restait immobile. |
 
 Les détails, les adresses et les tests sont dans `../HALL_BOX_FINDINGS.md`.
 

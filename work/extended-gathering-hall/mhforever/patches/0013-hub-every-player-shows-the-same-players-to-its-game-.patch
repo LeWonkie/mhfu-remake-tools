@@ -1,7 +1,7 @@
 From 9d55573da1b9d4b76f2396403bcf8d030fe256e5 Mon Sep 17 00:00:00 2001
 From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
 Date: Sun, 13 Dec 2026 17:29:26 +0100
-Subject: [PATCH 13/15] hub: every player shows the same players to its game;
+Subject: [PATCH 13/18] hub: every player shows the same players to its game;
  messages flow for a lone player
 
 The game's choice of the 3 players it sees was each client's own (join order),

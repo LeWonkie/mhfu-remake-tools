@@ -1,0 +1,245 @@
+From a03a005c7d35e57a7ee51ba15a98dfced26694ad Mon Sep 17 00:00:00 2001
+From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 18:09:19 +0100
+Subject: [PATCH 16/18] hub: groups by seniority in the group instead of by MAC
+
+A newcomer with a lower MAC took the place of a player the game already
+showed (seen on socom.cc: entering in the order 1, 5, 3, 2, 4 left player
+1 seeing nobody), and a player coming back ranked itself from a list that
+was still filling in. Each player now says every half second how long it
+has been in the group (an "MHFX" 'S' message, taken by the runtime); the
+players are ranked oldest first, then by MAC, in groups of 4. A newcomer
+shows nobody to its game until it has heard every player of its list,
+and is shown by the others once it says it has. A [hub-net] line logs
+each change of the server list, the ranking and the players shown.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ games/mhfu/host/main.cpp                      |   2 +-
+ .../psp/runtime/include/mhf/psp/runtime.hpp   |   3 +-
+ platforms/psp/runtime/src/hle_net.cpp         | 102 ++++++++++++++++--
+ platforms/psp/runtime/src/hle_net.hpp         |  22 +++-
+ platforms/psp/runtime/src/hle_net_sockets.cpp |   3 +
+ 5 files changed, 120 insertions(+), 12 deletions(-)
+
+diff --git a/games/mhfu/host/main.cpp b/games/mhfu/host/main.cpp
+index 92d359c..57ae919 100644
+--- a/games/mhfu/host/main.cpp
++++ b/games/mhfu/host/main.cpp
+@@ -414,7 +414,7 @@ void on_label_peer_index(Runtime &, Context &ctx) {
+ }
+ 
+ 
+-// --hall-hub. The game has 3 other players' slots; the runtime shows it only the first 3 other players of the group
++// --hall-hub. The game has 3 other players' slots; the runtime shows it only the 3 others of its group of 4 (by seniority)
+ // (Runtime::set_adhoc_visible_peers) and the others are hidden from it. Each game program sends its own appearance (the
+ // payload of the 0xCE block the game sends once, on arrival: 'A') and position ('P') as its own messages; a hidden
+ // player's are shown as a figurant: a hunter in player slot 5 (4 is the equipment staging slot) that arrives with that
+diff --git a/platforms/psp/runtime/include/mhf/psp/runtime.hpp b/platforms/psp/runtime/include/mhf/psp/runtime.hpp
+index 9d3ce1c..ac6f6c2 100644
+--- a/platforms/psp/runtime/include/mhf/psp/runtime.hpp
++++ b/platforms/psp/runtime/include/mhf/psp/runtime.hpp
+@@ -216,7 +216,8 @@ public:
+     // Sends and takes those messages now when the game sees no other player (it then neither sends nor receives).
+     void pump_adhoc_messages();
+     // A hall for more players than the game has slots: the game sees at most `count` other players of the group, those
+-    // of its own group of count + 1 when all players are sorted by MAC, a choice every player makes alike (their
++    // of its own group of count + 1 when all players are ranked by when they joined (then by MAC), a choice every player
++    // makes alike and in which a newcomer never takes the place of a player already shown (their
+     // datagrams, its peer list, its broadcasts); the others are "hidden", and only the game program's messages
+     // reach them. 0: every player is shown. adhoc_peer_hidden() says whether a player of the group is one of those.
+     void set_adhoc_visible_peers(std::size_t count);
+diff --git a/platforms/psp/runtime/src/hle_net.cpp b/platforms/psp/runtime/src/hle_net.cpp
+index 2a2b44f..97c7579 100644
+--- a/platforms/psp/runtime/src/hle_net.cpp
++++ b/platforms/psp/runtime/src/hle_net.cpp
+@@ -206,15 +206,98 @@ bool NetState::peer_visible(const adhoc::Mac &mac) const {
+     if (std::none_of(peers.begin(), peers.end(), [&](const adhoc::Peer &p) { return p.mac == mac; })) {
+         return true; // not (yet) a member: left to the game, as before
+     }
+-    // Every player must make the same choice, or two players would each show the other to the game on one side only and
+-    // the game's own hall handshake between them would fail: the group's players (this one included) sorted by MAC, in
+-    // groups of visible_peers + 1; the game sees the players of this one's group.
+-    std::vector<adhoc::Mac> all{this->mac};
+-    for (const adhoc::Peer &p : peers) all.push_back(p.mac);
+-    std::sort(all.begin(), all.end());
+-    const std::size_t size = visible_peers + 1;
+-    const auto rank = [&](const adhoc::Mac &m) { return static_cast<std::size_t>(std::find(all.begin(), all.end(), m) - all.begin()); };
+-    return rank(mac) / size == rank(this->mac) / size;
++    return std::find(hub_shown.begin(), hub_shown.end(), mac) != hub_shown.end();
++}
++
++namespace {
++constexpr std::uint8_t kHubSeniority = 'S';
++constexpr std::uint64_t kHubSayEvery = 500'000, kHubSettleAfter = 2'000'000, kHubSettleAtLatest = 6'000'000;
++
++std::string hub_mac_text(const adhoc::Mac &m) {
++    char b[18];
++    std::snprintf(b, sizeof b, "%02x:%02x:%02x:%02x:%02x:%02x", m[0], m[1], m[2], m[3], m[4], m[5]);
++    return b;
++}
++} // namespace
++
++bool NetState::hub_take(const adhoc::Mac &source, const std::uint8_t *data, std::uint32_t length, std::uint64_t now_us) {
++    if (length < 13 || !std::equal(Runtime::kAdhocMessageMagic.begin(), Runtime::kAdhocMessageMagic.end(), data) ||
++        data[4] != kHubSeniority) {
++        return false;
++    }
++    std::uint32_t seniority_ms = 0;
++    std::memcpy(&seniority_ms, data + 8, 4);
++    const std::uint64_t said = static_cast<std::uint64_t>(seniority_ms) * 1000u;
++    auto [it, fresh] = hub_peers.try_emplace(source);
++    if (fresh) it->second.joined_us = now_us > said ? now_us - said : 0; // the first word counts: it stays put
++    it->second.settled = data[12] != 0;
++    return true;
++}
++
++void NetState::hub_update(std::uint64_t now_us) {
++    if (visible_peers == 0 || adhocctl == nullptr) return;
++    if (adhocctl->state() != adhoc::State::Connected) {
++        hub_peers.clear();
++        hub_shown.clear();
++        hub_joined_us = hub_last_said_us = 0;
++        hub_settled = false;
++        return;
++    }
++    if (hub_joined_us == 0) {
++        hub_joined_us = now_us;
++        hub_settled = false;
++    }
++    const auto &peers = adhocctl->peers();
++    const auto member = [&](const adhoc::Mac &m) {
++        return std::any_of(peers.begin(), peers.end(), [&](const adhoc::Peer &p) { return p.mac == m; });
++    };
++    for (auto it = hub_peers.begin(); it != hub_peers.end();) it = member(it->first) ? std::next(it) : hub_peers.erase(it);
++    if (!hub_settled) {
++        const bool heard_all =
++            std::all_of(peers.begin(), peers.end(), [&](const adhoc::Peer &p) { return hub_peers.contains(p.mac); });
++        const std::uint64_t in_group = now_us - hub_joined_us;
++        hub_settled = (heard_all && in_group >= kHubSettleAfter) || in_group >= kHubSettleAtLatest;
++    }
++    if (now_us - hub_last_said_us >= kHubSayEvery) {
++        hub_last_said_us = now_us;
++        std::vector<std::uint8_t> m(13, 0);
++        std::copy(Runtime::kAdhocMessageMagic.begin(), Runtime::kAdhocMessageMagic.end(), m.begin());
++        m[4] = kHubSeniority;
++        m[5] = 1;
++        const auto seniority_ms = static_cast<std::uint32_t>((now_us - hub_joined_us) / 1000u);
++        std::memcpy(m.data() + 8, &seniority_ms, 4);
++        m[12] = hub_settled ? 1 : 0;
++        if (host_outbox.size() >= 64) host_outbox.erase(host_outbox.begin());
++        host_outbox.push_back(std::move(m));
++    }
++    // The ranking: this player and the settled players it heard, oldest first; the game sees the others of its group.
++    std::vector<std::pair<std::uint64_t, adhoc::Mac>> ranked;
++    std::vector<adhoc::Mac> shown;
++    if (hub_settled) {
++        ranked.emplace_back(hub_joined_us, mac);
++        for (const auto &[m, p] : hub_peers) {
++            if (p.settled) ranked.emplace_back(p.joined_us, m);
++        }
++        std::sort(ranked.begin(), ranked.end());
++        const std::size_t size = visible_peers + 1;
++        std::size_t self = 0;
++        while (ranked[self].second != mac) ++self;
++        for (std::size_t i = self / size * size; i < ranked.size() && i < (self / size + 1) * size; ++i) {
++            if (i != self) shown.push_back(ranked[i].second);
++        }
++    }
++    hub_shown = shown;
++    std::string line = "me " + hub_mac_text(mac) + (hub_settled ? "" : " (settling)") + ", server list (" +
++                       std::to_string(peers.size()) + "):";
++    for (const adhoc::Peer &p : peers) line += " " + hub_mac_text(p.mac).substr(12);
++    line += "; oldest first:";
++    for (const auto &entry : ranked) line += " " + hub_mac_text(entry.second).substr(12);
++    line += "; shown to the game:";
++    for (const adhoc::Mac &m : shown) line += " " + hub_mac_text(m).substr(12);
++    if (line != hub_last_log) {
++        hub_last_log = line;
++        std::fprintf(stderr, "[hub-net] %s\n", line.c_str());
++    }
+ }
+ 
+ std::size_t NetState::game_peer_count() const {
+@@ -268,6 +351,7 @@ void AdhocctlGetPeerList(Runtime &rt, Context &ctx) {
+     if (!c.initialized()) return ret(ctx, kErrorAdhocctlNotInitialized);
+     const std::uint32_t size_address = arg(ctx, 0), buffer = arg(ctx, 1);
+     NET_TRACE("sceNetAdhocctlGetPeerList(%08X, %08X): %zu peer(s)", size_address, buffer, c.peers().size());
++    net(rt).hub_update(rt.now_us());
+     if (size_address == 0) return ret(ctx, kErrorInvalidArg);
+     auto &m = rt.memory();
+     std::vector<ad::Peer> peers;
+diff --git a/platforms/psp/runtime/src/hle_net.hpp b/platforms/psp/runtime/src/hle_net.hpp
+index 0adaf9a..30b5659 100644
+--- a/platforms/psp/runtime/src/hle_net.hpp
++++ b/platforms/psp/runtime/src/hle_net.hpp
+@@ -13,7 +13,10 @@
+ 
+ #include <cstdio>
+ #include <cstdlib>
++#include <map>
+ #include <memory>
++#include <string>
++#include <vector>
+ 
+ namespace mhf::psp::hle {
+ 
+@@ -51,9 +54,26 @@ struct NetState {
+     Runtime::AdhocMessageHandler host_handler = nullptr;
+     Runtime::AdhocSendObserver send_observer = nullptr;
+     std::size_t visible_peers = 0; // Runtime::set_adhoc_visible_peers: 0 shows every player to the game
+-    // Whether the game sees this player of the group: one of the same group of visible_peers + 1, by MAC (hle_net.cpp).
++    // Whether the game sees this player of the group: one of hub_shown, below (hle_net.cpp).
+     [[nodiscard]] bool peer_visible(const adhoc::Mac &mac) const;
+     [[nodiscard]] std::size_t game_peer_count() const;
++    // --hall-hub: the groups go by seniority in the group (who joined first), not by MAC, so that a newcomer never takes
++    // the place of a player the game already shows. Each player says how long it has been in the group ("MHFX" 'S'
++    // messages, every half second); hub_update() ranks the players that are settled by when they joined (then by MAC)
++    // and keeps in hub_shown the ones of this player's group of visible_peers + 1. A newcomer is settled, and shows
++    // anyone to its game, once it has heard every player of its list (or after a while), so its list is complete.
++    struct HubPeer {
++        std::uint64_t joined_us = 0; // in this runtime's clock: when the message came, less the time it said
++        bool settled = false;
++    };
++    std::map<adhoc::Mac, HubPeer> hub_peers;
++    std::uint64_t hub_joined_us = 0, hub_last_said_us = 0;
++    bool hub_settled = false;
++    std::vector<adhoc::Mac> hub_shown;
++    std::string hub_last_log;
++    void hub_update(std::uint64_t now_us);
++    // A seniority message: taken here, never given to the game nor to the game program.
++    bool hub_take(const adhoc::Mac &source, const std::uint8_t *data, std::uint32_t length, std::uint64_t now_us);
+     std::int32_t discover_status = kDiscoverNone;
+     std::uint32_t discover_params = 0;
+     bool discover_stopping = false;
+diff --git a/platforms/psp/runtime/src/hle_net_sockets.cpp b/platforms/psp/runtime/src/hle_net_sockets.cpp
+index 9b1492d..2d463c8 100644
+--- a/platforms/psp/runtime/src/hle_net_sockets.cpp
++++ b/platforms/psp/runtime/src/hle_net_sockets.cpp
+@@ -153,6 +153,7 @@ void flush_host_outbox(NetState &s) {
+ // Runtime::pump_adhoc_messages: the game program's messages also come and go while the game itself neither sends nor
+ // receives, which it does when it sees no other player. Only then: every datagram is the game program's or a hidden one.
+ void pump_host_messages(Runtime &rt, NetState &s) {
++    s.hub_update(rt.now_us());
+     if (s.host_socket < 0 || s.sockets == nullptr || s.game_peer_count() != 0) return;
+     flush_host_outbox(s);
+     std::vector<std::uint8_t> buffer(kPdpMax);
+@@ -161,6 +162,7 @@ void pump_host_messages(Runtime &rt, NetState &s) {
+         std::uint16_t port = 0;
+         std::uint32_t length = static_cast<std::uint32_t>(buffer.size());
+         if (s.sockets->pdp_recv(s.host_socket, source, port, buffer.data(), length) != 0) return;
++        if (s.hub_take(source, buffer.data(), length, rt.now_us())) continue;
+         if (s.host_handler != nullptr && length >= Runtime::kAdhocMessageMagic.size() &&
+             std::equal(Runtime::kAdhocMessageMagic.begin(), Runtime::kAdhocMessageMagic.end(), buffer.begin())) {
+             s.host_handler(rt, source, std::span<const std::uint8_t>(buffer.data(), length));
+@@ -241,6 +243,7 @@ void PdpRecv(Runtime &rt, Context &ctx) {
+     // The game program's messages and a hidden player's datagrams are not the game's: they are all taken now (the game
+     // reads one datagram a call, and these would pile up behind its own), and the game gets the next one of its own.
+     auto not_for_the_game = [&] {
++        if (s.hub_take(source, buffer.data(), length, rt.now_us())) return true;
+         if (s.host_handler != nullptr && length >= Runtime::kAdhocMessageMagic.size() &&
+             std::equal(Runtime::kAdhocMessageMagic.begin(), Runtime::kAdhocMessageMagic.end(), buffer.begin())) {
+             s.host_handler(rt, source, std::span<const std::uint8_t>(buffer.data(), length));
+-- 
+2.47.3
+

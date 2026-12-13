@@ -1,7 +1,7 @@
 From 3a9eb4a61f7f264638cb132f79a2bd7e03afede4 Mon Sep 17 00:00:00 2001
 From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 20:33:20 +0100
-Subject: [PATCH 02/15] mhfu: others see a hall equipment change
+Subject: [PATCH 02/18] mhfu: others see a hall equipment change
 
 The game sends a hunter's look only when the hunter enters the hall.
 After a swap the game program now sends its own message, the six

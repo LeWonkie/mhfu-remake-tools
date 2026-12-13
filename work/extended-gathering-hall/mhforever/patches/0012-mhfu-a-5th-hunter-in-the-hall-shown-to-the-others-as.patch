@@ -1,7 +1,7 @@
 From 902bc01d3c23cd4740fd8dbc709c6cd4b7ebcfbd Mon Sep 17 00:00:00 2001
 From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
 Date: Sun, 13 Dec 2026 16:03:33 +0100
-Subject: [PATCH 12/15] mhfu: a 5th hunter in the hall, shown to the others as
+Subject: [PATCH 12/18] mhfu: a 5th hunter in the hall, shown to the others as
  a figurant (--hall-hub)
 
 With --hall-hub the game is shown 3 other players; any further one is hidden
