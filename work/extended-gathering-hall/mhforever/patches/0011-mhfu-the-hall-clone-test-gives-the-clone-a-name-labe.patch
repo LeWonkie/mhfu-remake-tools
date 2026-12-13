@@ -1,7 +1,7 @@
 From fc5dbad3e222261a685786aea8e83089220f70c6 Mon Sep 17 00:00:00 2001
 From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
 Date: Sun, 13 Dec 2026 14:52:41 +0100
-Subject: [PATCH 11/11] mhfu: the hall clone test gives the clone a name label
+Subject: [PATCH 11/12] mhfu: the hall clone test gives the clone a name label
 
 The cockpit draws the name labels for PlayerManager slots 0-3 only and finds
 each name from the lobby slot's MAC. In the clone test the loop goes to slot 5
