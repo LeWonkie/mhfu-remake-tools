@@ -34,3 +34,20 @@ instances avant de lancer les nouvelles. Pour arrêter cette session, lancer `.\
 
 La fiche utilise les données d’arrivée des figurants. Un changement d’équipement ultérieur peut rester
 invisible. Les dons entre figurants restent à implémenter.
+
+## Test témoin de Guild Card
+
+Deux copies du même personnage ont échoué en local entre membres de la même quête. Le jeu compare un
+identifiant de carte. Choisir deux personnages créés indépendamment et un dossier neuf. Deux fichiers
+différents peuvent encore contenir le même personnage. Pour tester la fonction native, former une équipe
+au tableau et rester dans le hall. Essayer Guild Card → Give, sélectionner avec □ et envoyer avec ×.
+Vérifier Card List chez le destinataire. Ce test ne nécessite aucun don de Felyne.
+
+```powershell
+$cards = "$env:LOCALAPPDATA\MHForever-cartes-0029"
+.\Start-Hall5.ps1 -Game $game -Iso $iso -Exe $elf -Save $save -SecondSave 'E:\Autre\ULES01213' -Count 2 -Root $cards
+# Après le test
+.\Start-Hall5.ps1 -Root $cards -Stop
+```
+
+Omettre `-SecondSave` lors des relances pour réutiliser les deux copies.

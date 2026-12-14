@@ -19,6 +19,7 @@ param(
     [string]$Language = "en",
     [int]$Scale = 1,
     [string]$Root = "$env:LOCALAPPDATA\MHForever-hall5",
+    [string]$SecondSave,          # sauvegarde distincte pour le client 2, dans un nouveau Root
     [switch]$Stop
 )
 $ErrorActionPreference = "Stop"
@@ -36,6 +37,20 @@ foreach ($p in @{Game=$Game; Iso=$Iso; Exe=$Exe; Save=$Save}.GetEnumerator()) {
     if (-not $p.Value -or -not (Test-Path $p.Value)) { throw "Paramètre -$($p.Key) manquant ou introuvable : '$($p.Value)'" }
 }
 if ($Count -lt 1 -or $Count -gt 9) { throw "-Count doit être entre 1 et 9" }
+if ($SecondSave) {
+    if ($Count -lt 2) { throw "-SecondSave demande au moins deux instances" }
+    foreach ($folder in @($Save, $SecondSave)) {
+        if (!(Test-Path -LiteralPath (Join-Path $folder "MHP2NDG.BIN") -PathType Leaf)) { throw "Sauvegarde introuvable dans $folder" }
+    }
+    foreach ($index in 1,2) {
+        if (Test-Path -LiteralPath (Join-Path $Root "inst$index\stick\PSP\SAVEDATA\ULES01213")) {
+            throw "Une copie existe déjà. Choisir un nouveau -Root ou relancer sans -SecondSave pour la réutiliser."
+        }
+    }
+    if ((Get-FileHash -LiteralPath (Join-Path $Save "MHP2NDG.BIN")).Hash -eq (Get-FileHash -LiteralPath (Join-Path $SecondSave "MHP2NDG.BIN")).Hash) {
+        throw "Sauvegardes identiques. Utiliser deux personnages créés indépendamment."
+    }
+}
 New-Item -ItemType Directory -Force -Path $Root | Out-Null
 
 # Un préfixe d'adresse MAC tiré une fois pour ce PC (deux PC de test ne se marchent pas dessus sur un serveur public).
@@ -52,7 +67,8 @@ for ($n = 1; $n -le $Count; $n++) {
     $inst = Join-Path $Root "inst$n"
     $saves = Join-Path $inst "stick\PSP\SAVEDATA"
     New-Item -ItemType Directory -Force -Path $saves | Out-Null
-    if (-not (Test-Path (Join-Path $saves "ULES01213"))) { Copy-Item -Recurse $Save (Join-Path $saves "ULES01213") }
+    $sourceSave = if ($n -eq 2 -and $SecondSave) { $SecondSave } else { $Save }
+    if (-not (Test-Path (Join-Path $saves "ULES01213"))) { Copy-Item -Recurse -LiteralPath $sourceSave -Destination (Join-Path $saves "ULES01213") }
     $mac = "{0}:{1:X2}" -f $macPrefix, $n
     $gameArgs = @("--iso", "`"$Iso`"", "--exe", "`"$Exe`"", "--memstick", "`"$inst\stick`"", "--window",
                   "--scale", $Scale, "--name", "Hunter$n", "--language", $Language,
