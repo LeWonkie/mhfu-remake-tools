@@ -7,7 +7,7 @@ param(
     [string]$Root = "$env:LOCALAPPDATA\MHForever-builds"
 )
 $ErrorActionPreference = 'Stop'
-$revision = 'eeb64ecd3ab940a564869ab2aa887283c9780b3a'
+$revision = '6227eb771ba1e7a626bed122357343356133c484'
 $isoPath = (Resolve-Path -LiteralPath $Iso).Path
 $elfPath = (Resolve-Path -LiteralPath $Exe).Path
 $app = (Resolve-Path -LiteralPath $ReleaseApp).Path
@@ -25,10 +25,10 @@ try {
     if ($LASTEXITCODE -or (git rev-parse HEAD) -ne $revision) { throw 'Unexpected revision' }
     cmake --preset windows-clang
     if ($LASTEXITCODE) { throw 'Tool configuration failed' }
-    cmake --build --preset windows-clang --target mhf_recomp mhfu_extract_overlays test_mhfu_hall_roster
+    cmake --build --preset windows-clang --target mhf_recomp mhfu_extract_overlays test_mhfu_hall_roster test_mhfu_hall_card test_mhfu_hall_gift
     if ($LASTEXITCODE) { throw 'Tool build failed' }
-    ctest --test-dir build/windows-clang -R '^mhfu_hall_roster$' --no-tests=error --output-on-failure
-    if ($LASTEXITCODE) { throw 'Roster test failed' }
+    ctest --test-dir build/windows-clang -R '^mhfu_hall_(roster|card|gift)$' --no-tests=error --output-on-failure
+    if ($LASTEXITCODE) { throw 'Hall tests failed' }
     python games/mhfu/tools/prepare.py --iso $isoPath --exe $elfPath --tools build/windows-clang
     if ($LASTEXITCODE) { throw 'Game preparation failed' }
     cmake --preset windows-clang -B build/game "-DMHF_MHFU_GENERATED=user_data/generated/ULES01213" "-DMHF_BUILD_TESTS=OFF"

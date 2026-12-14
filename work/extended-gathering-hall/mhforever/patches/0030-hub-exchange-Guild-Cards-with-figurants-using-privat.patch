@@ -1,0 +1,515 @@
+From d1e1ba1f6cb61963dc4c5013697b45d95207f259 Mon Sep 17 00:00:00 2001
+From: root <root@debian-skadi.lan>
+Date: Mon, 14 Dec 2026 10:04:22 +0100
+Subject: [PATCH 30/31] hub: exchange Guild Cards with figurants using private
+ MHFX messages
+
+---
+ games/mhfu/CMakeLists.txt                     |   4 +
+ games/mhfu/host/hall_card.hpp                 |  34 +++
+ games/mhfu/host/main.cpp                      | 196 +++++++++++++++++-
+ games/mhfu/regions/ULES01213/symbols.toml     |   6 +
+ games/mhfu/tests/test_hall_card.cpp           |  26 +++
+ games/mhfu/tests/test_region_maps.cpp         |   2 +-
+ .../psp/runtime/include/mhf/psp/runtime.hpp   |   2 +
+ platforms/psp/runtime/src/hle_net.cpp         |  10 +-
+ platforms/psp/runtime/src/hle_net.hpp         |   7 +-
+ platforms/psp/runtime/src/hle_net_sockets.cpp |   3 +-
+ 10 files changed, 274 insertions(+), 16 deletions(-)
+ create mode 100644 games/mhfu/host/hall_card.hpp
+ create mode 100644 games/mhfu/tests/test_hall_card.cpp
+
+diff --git a/games/mhfu/CMakeLists.txt b/games/mhfu/CMakeLists.txt
+index 961bf3f..49eccc3 100644
+--- a/games/mhfu/CMakeLists.txt
++++ b/games/mhfu/CMakeLists.txt
+@@ -52,6 +52,10 @@ if(MHF_BUILD_TESTS)
+     target_link_libraries(test_mhfu_gathering_art PRIVATE mhf_core)
+     mhf_target_warnings(test_mhfu_gathering_art)
+     add_test(NAME mhfu_gathering_art COMMAND test_mhfu_gathering_art)
++    add_executable(test_mhfu_hall_card tests/test_hall_card.cpp)
++    target_include_directories(test_mhfu_hall_card PRIVATE host ${PROJECT_SOURCE_DIR}/tests/support)
++    mhf_target_warnings(test_mhfu_hall_card)
++    add_test(NAME mhfu_hall_card COMMAND test_mhfu_hall_card)
+     add_executable(test_mhfu_hall_roster tests/test_hall_roster.cpp)
+     target_include_directories(test_mhfu_hall_roster PRIVATE host ${PROJECT_SOURCE_DIR}/tests/support)
+     mhf_target_warnings(test_mhfu_hall_roster)
+diff --git a/games/mhfu/host/hall_card.hpp b/games/mhfu/host/hall_card.hpp
+new file mode 100644
+index 0000000..cc0c9a7
+--- /dev/null
++++ b/games/mhfu/host/hall_card.hpp
+@@ -0,0 +1,34 @@
++#pragma once
++#include "hall_roster.hpp"
++#include <span>
++
++namespace hall {
++// MHFX G v1. Header bytes 6 and 7 carry the chunk number (6 for a receipt) and result.
++// A little-endian transfer id follows. The card's own identifier is inside its data.
++struct Card {
++    static constexpr std::size_t size = 0x1078, chunk = 0x2E0, parts = 6, header = 12;
++    static constexpr std::uint8_t complete = (1 << parts) - 1;
++    std::array<std::uint8_t, size> bytes{};
++    std::uint32_t id = 0;
++    std::uint8_t mask = 0, result = 0;
++    std::uint64_t last = 0;
++    static constexpr std::size_t length(std::size_t i) {
++        return i < parts ? std::min(chunk, size - i * chunk) : 0;
++    }
++    bool take(std::uint32_t transfer, std::size_t i, std::span<const std::uint8_t> data, std::uint64_t now) {
++        if (!transfer || i >= parts || data.size() != length(i)) return false;
++        if (id != transfer) {
++            if (id && now - last < 10'000'000 && static_cast<std::int32_t>(transfer - id) <= 0) return false;
++            id = transfer;
++            mask = result = 0;
++        }
++        last = now;
++        if (!(mask & (1u << i))) {
++            std::copy(data.begin(), data.end(), bytes.data() + chunk * i);
++            mask |= static_cast<std::uint8_t>(1u << i);
++        }
++        return true;
++    }
++};
++static_assert(Card::length(5) == 0x218);
++} // namespace hall
+diff --git a/games/mhfu/host/main.cpp b/games/mhfu/host/main.cpp
+index c22b9b0..5624000 100644
+--- a/games/mhfu/host/main.cpp
++++ b/games/mhfu/host/main.cpp
+@@ -34,6 +34,7 @@
+ #include "param_sfo.hpp"
+ 
+ #include "hall_roster.hpp"
++#include "hall_card.hpp"
+ #include "host/keymap.hpp"
+ #include "host/padmap.hpp"
+ 
+@@ -423,7 +424,12 @@ void on_label_peer_index(Runtime &, Context &ctx) {
+ constexpr std::uint8_t kMessageAppearance = 'A', kMessagePosition = 'P';
+ constexpr std::size_t kAppearancePayload = 0xCE - 0x18; // after the game's 24-byte header: name at +0x02, block at +0x16
+ enum class FigurantStage { Heard, Loading, Live, Leaving };
++struct CardTarget { hall::Mac mac{}; hall::Card card{}; };
++std::array<CardTarget, 3> g_card_out{};
++std::uint32_t g_card_scratch = 0;
+ struct Figurant {
++    hall::Card card{};
++    bool card_reply = false;
+     std::array<std::uint8_t, 6> mac{};
+     std::uint32_t index = 0;   // its blocks in the figurant pool (model memory, fixed VRAM part, peer entry)
+     FigurantStage stage = FigurantStage::Heard;
+@@ -562,6 +568,7 @@ bool hub_in_lobby(Runtime &rt) {
+     if (!in_lobby && !g_figurants.empty()) {
+         hub_log("[hub] the hall is gone: %zu figurant(s) forgotten\n", g_figurants.size());
+         g_figurants.clear();
++        g_card_out = {};
+         g_pool_used.fill(false);
+         g_bay_owner = -1;
+     }
+@@ -901,6 +908,7 @@ void on_players_deleting(Runtime &rt, Context &ctx) {
+         hub_log("[hub] figurant %s deleted with the hall's players\n", mac_text(f.mac).c_str());
+     }
+     g_figurants.clear();
++    g_card_out = {};
+     g_pool_used.fill(false);
+     g_bay_owner = -1;
+ }
+@@ -973,22 +981,17 @@ constexpr std::uint32_t kPeerCount = 0xEE3, kPeerEntries = 0x57C, kPeerEntrySize
+ constexpr std::uint32_t kPeerTableCopy = 0xF00;
+ std::uint32_t g_peer_shadow = 0, g_peer_table_saved = 0;
+ std::size_t g_player_info_page = 0;
+-void player_info_begin(Runtime &rt, Context &ctx, bool update) {
+-    if (!g_hall_hub || !region::mh_hall_local_mac || !g_peer_shadow || g_peer_table_saved ||
+-        g_figurants.empty() || !hub_in_lobby(rt)) return;
+-    auto &m = rt.memory();
++hall::Roster hall_roster(psprecomp::GuestMemory &m, std::uint32_t &self) {
+     const auto table = m.load32(*region::mh_peer_table_ptr);
+-    const auto cockpit = ctx.gpr[4];
+-    if (!table || !m.contains(table, kPeerTableCopy) || !cockpit || !m.contains(cockpit, 0x1178)) return;
++    if (!table || !m.contains(table, kPeerTableCopy)) return {};
+     const auto count = m.load8(table + kPeerCount);
+-    if (!count || count > 4) return;
++    if (!count || count > 4) return {};
+     const auto read_mac = [&](std::uint32_t address) {
+         hall::Mac mac{};
+         m.copy_out(address, mac);
+         return mac;
+     };
+     const auto local = read_mac(*region::mh_hall_local_mac);
+-    std::uint32_t self = 0;
+     hall::Roster roster;
+     for (std::uint32_t i = 0; i < count; ++i) {
+         const auto entry = table + kPeerEntries + i * kPeerEntrySize;
+@@ -996,15 +999,174 @@ void player_info_begin(Runtime &rt, Context &ctx, bool update) {
+         if (mac == local) self = entry;
+         else roster.add(mac, entry);
+     }
+-    if (!self) return;
++    if (!self) return {};
+     for (const Figurant &f : g_figurants) {
+         if (f.stage == FigurantStage::Live && f.mac != local) roster.add(f.mac, figurant_entry(f));
+     }
++    return roster;
++}
++// Guild Card -> Give. Only the current page can be checked. Never replace a checked
++// row when the roster changes. Its MAC stays attached until the player leaves the menu.
++std::size_t g_card_page = 0;
++void card_list(Runtime &rt, Context &ctx, bool open) {
++    if (!g_hall_hub || !hub_in_lobby(rt)) return;
++    auto &m = rt.memory();
++    const auto menu = ctx.gpr[18];
++    if (!menu || !m.contains(menu, 0x88)) return;
++    if (open) {
++        g_card_page = 0;
++        g_card_out = {};
++    }
++    const auto pressed = region::mh_pad_pressed ? m.load32(*region::mh_pad_pressed) : 0u;
++    const int direction = int((pressed & 0x200) != 0) - int((pressed & 0x100) != 0);
++    if (!open && (!direction || m.load32(menu + 0x80) != 0)) return;
++    std::uint32_t self = 0;
++    const auto roster = hall_roster(m, self);
++    if (roster.count == 0 || (open && g_figurants.empty())) return;
++    g_card_page = roster.page(g_card_page, open ? 0 : direction, nullptr);
++    m.store8(menu + 0x11, 0);
++    for (std::size_t i = 0; i < hall::Roster::rows; ++i) {
++        const auto row = menu + 0x2C + 0x1C * static_cast<std::uint32_t>(i);
++        const auto index = g_card_page * hall::Roster::rows + i;
++        if (index >= roster.count) {
++            m.store16(row, 0);
++            continue;
++        }
++        const auto &h = roster.hunters[index];
++        std::array<std::uint8_t, 18> name{};
++        m.copy_out(h.entry + 8, name);
++        m.store16(row, m.load8(h.entry + 0xBF) == 5 ? 3 : 1);
++        m.store16(row + 2, 0);
++        m.copy_in(row + 4, name);
++        m.copy_in(row + 0x16, h.mac);
++    }
++    hub_log("[hub] Guild Card page %zu, %zu hunters\n", g_card_page + 1, roster.count);
++}
++void on_card_open(Runtime &rt, Context &ctx) { card_list(rt, ctx, true); }
++void on_card_input(Runtime &rt, Context &ctx) { card_list(rt, ctx, false); }
++
++void card_send(Runtime &rt, CardTarget &t) {
++    for (std::size_t i = 0; i < hall::Card::parts; ++i) {
++        auto msg = hub_message('G', 4 + hall::Card::length(i));
++        msg[6] = static_cast<std::uint8_t>(i);
++        std::memcpy(msg.data() + 8, &t.card.id, 4);
++        std::copy_n(t.card.bytes.data() + i * hall::Card::chunk, hall::Card::length(i), msg.data() + hall::Card::header);
++        rt.send_adhoc_message_to(t.mac, std::move(msg));
++    }
++    t.card.last = rt.now_us();
++}
++
++void on_card_target(Runtime &rt, Context &ctx) {
++    if (!g_hall_hub || ctx.gpr[3] != 2 || ctx.gpr[20] >= g_card_out.size() || !hub_in_lobby(rt)) return;
++    auto &m = rt.memory();
++    hall::Mac target{};
++    m.copy_out(ctx.gpr[19] + 0x16, target);
++    if (!rt.adhoc_peer_hidden(target)) return; // the game's own transfer between native peers
++    ctx.gpr[3] = 0; // skip only this iteration of the native send loop
++    const auto game = m.load32(*region::mh_game_sys_ptr);
++    if (!game || !m.contains(game + 0x67758, hall::Card::size)) return;
++    auto &t = g_card_out[ctx.gpr[20]];
++    t = {};
++    t.mac = target;
++    t.card.id = static_cast<std::uint32_t>(rt.now_us()) | 1u;
++    m.copy_out(game + 0x67758, t.card.bytes);
++    card_send(rt, t);
++    hub_log("[hub] Guild Card to %s, transfer %u\n", mac_text(target).c_str(), t.card.id);
++}
++void on_card_wait(Runtime &rt, Context &ctx) {
++    if (!g_hall_hub || !hub_in_lobby(rt)) return;
++    auto &m = rt.memory();
++    for (std::size_t i = 0; i < g_card_out.size(); ++i) {
++        auto &t = g_card_out[i];
++        if (!t.card.id) continue;
++        const auto row = ctx.gpr[18] + 0x2C + 0x1C * static_cast<std::uint32_t>(i);
++        hall::Mac mac{};
++        m.copy_out(row + 0x16, mac);
++        if (mac != t.mac || m.load16(row) != 2) { t = {}; continue; }
++        if (t.card.result) {
++            hub_log("[hub] Guild Card receipt from %s, native result %u\n", mac_text(mac).c_str(), t.card.result);
++            // 088FC724 records the result only for the selected recipient. Zero is a native refusal.
++            if (t.card.result != 0xFF) m.store16(row + 2, t.card.result);
++            t = {};
++        } else if (rt.now_us() - t.card.last > 800'000 && rt.adhoc_peer_hidden(mac)) {
++            card_send(rt, t);
++        }
++    }
++}
++
++void card_message(Runtime &rt, const hall::Mac &source, std::span<const std::uint8_t> msg) {
++    if (msg.size() < hall::Card::header || msg[5] != 1 || !hub_in_lobby(rt)) return;
++    std::uint32_t id = 0;
++    std::memcpy(&id, msg.data() + 8, 4);
++    if (msg[6] == hall::Card::parts) {
++        if (msg.size() != hall::Card::header || (msg[7] > 3 && msg[7] != 0xFF)) return;
++        for (auto &t : g_card_out) {
++            if (id && t.mac == source && t.card.id == id) t.card.result = msg[7];
++        }
++        return;
++    }
++    for (Figurant &f : g_figurants) {
++        if (f.mac != source || f.stage != FigurantStage::Live) continue;
++        auto &c = f.card;
++        if (c.take(id, msg[6], msg.subspan(hall::Card::header), rt.now_us()) && c.mask == hall::Card::complete)
++            f.card_reply = true;
++        break;
++    }
++}
++
++// Deliver complete cards on the game thread, in order, through the same receiver as 64/04.
++// Never let a datagram supply addresses or a copy length. Retry a lost receipt without importing twice.
++void card_frame(Runtime &rt, Context &ctx) {
++    if (!g_card_scratch || !region::mh_hall_card_ptr || !region::mh_hall_card_receive) return;
++    auto &m = rt.memory();
++    for (auto &f : g_figurants) {
++        if (!f.card_reply || f.card.mask != hall::Card::complete || f.stage != FigurantStage::Live) continue;
++        const auto object = m.load32(*region::mh_hall_card_ptr);
++        if (!object || !m.contains(object, 0xA729) || m.load8(object) != 0) return;
++        auto &c = f.card;
++        if (!c.result) {
++            m.copy_in(g_card_scratch, c.bytes);
++            m.copy_in(g_card_scratch + hall::Card::size, f.mac);
++            for (std::uint32_t i = 0; i < hall::Card::parts; ++i) {
++                Context call = ctx;
++                call.gpr[4] = object;
++                call.gpr[5] = g_card_scratch + hall::Card::size;
++                call.gpr[6] = g_card_scratch + 0x248; // GameSys + 0x679A0
++                call.gpr[7] = g_card_scratch + i * 0x2E0;
++                call.gpr[8] = i;
++                call.gpr[9] = c.id;
++                call.gpr[10] = call.gpr[11] = 0;
++                rt.call(call, *region::mh_hall_card_receive);
++                c.result = call.gpr[2] ? static_cast<std::uint8_t>(call.gpr[2]) : 0xFF;
++                if (c.result == 0xFF || c.result == 3) break;
++            }
++            hub_log("[hub] Guild Card from %s, transfer %u, native result %u\n", mac_text(f.mac).c_str(), c.id, c.result);
++        }
++        auto reply = hub_message('G', 4);
++        reply[6] = hall::Card::parts;
++        reply[7] = c.result;
++        std::memcpy(reply.data() + 8, &c.id, 4);
++        rt.send_adhoc_message_to(f.mac, std::move(reply));
++        f.card_reply = false;
++    }
++}
++
++void player_info_begin(Runtime &rt, Context &ctx, bool update) {
++    if (!g_hall_hub || !region::mh_hall_local_mac || !g_peer_shadow || g_peer_table_saved ||
++        g_figurants.empty() || !hub_in_lobby(rt)) return;
++    auto &m = rt.memory();
++    const auto table = m.load32(*region::mh_peer_table_ptr);
++    const auto cockpit = ctx.gpr[4];
++    if (!table || !m.contains(table, kPeerTableCopy) || !cockpit || !m.contains(cockpit, 0x1178)) return;
++    const auto count = m.load8(table + kPeerCount);
++    std::uint32_t self = 0;
++    const auto roster = hall_roster(m, self);
+     if (roster.count + 1 <= count) return;
+ 
+     // 0883A8A4 stores the selected MAC at +0x1172. Follow it if another hunter leaves.
+     const bool status = m.load8(cockpit + 0x57E) == 1;
+-    const auto selected = read_mac(cockpit + 0x1172);
++    hall::Mac selected{};
++    m.copy_out(cockpit + 0x1172, selected);
+     const auto buttons = update && !status && region::mh_pad_pressed ? m.load32(*region::mh_pad_pressed) : 0u;
+     const int direction = int((buttons & 0x200) != 0) - int((buttons & 0x100) != 0);
+     g_player_info_page = roster.page(g_player_info_page, direction, status ? &selected : nullptr);
+@@ -1050,7 +1212,10 @@ void on_label_player(Runtime &rt, Context &ctx) {
+ // Clone test: the lobby fades in and shows only the hunters of slots 1-3 (SKIP_DRAW, drawFlags bit 4, stays set on others).
+ // Right before PlayerManager::draw queues the player list, the clone is shown at full fade.
+ void on_player_draw(Runtime &rt, Context &ctx) {
+-    if (g_hall_hub) hub_frame(rt, ctx);
++    if (g_hall_hub) {
++        hub_frame(rt, ctx);
++        if (!g_figurants.empty()) card_frame(rt, ctx);
++    }
+     if (!clone_test()) return;
+     psprecomp::GuestMemory &m = rt.memory();
+     const std::uint32_t manager = m.load32(*region::mh_player_manager);
+@@ -1131,6 +1296,7 @@ void reserve_staging_block(Runtime &rt) {
+         if (const auto block = rt.allocate_user_block("hall hub figurant VRAM parts", kMaxFigurants * kPlayerFixVramSize)) {
+             g_figurant_vram = *block;
+         }
++        if (const auto block = rt.allocate_user_block("hall hub card", hall::Card::size + 8)) g_card_scratch = *block;
+         if (const auto block = rt.allocate_user_block("hall hub peer table copy", kPeerTableCopy)) g_peer_shadow = *block;
+         std::fprintf(stderr, "[hub] %u figurants: models 0x%08X, VRAM parts 0x%08X (0x%X free after)\n", kMaxFigurants,
+                      g_figurant_models, g_figurant_vram, rt.user_free());
+@@ -1192,6 +1358,10 @@ std::uint32_t find_peer(psprecomp::GuestMemory &m, const std::array<std::uint8_t
+ 
+ void on_adhoc_message(Runtime &rt, const std::array<std::uint8_t, 6> &source, std::span<const std::uint8_t> message) {
+     if constexpr (kHallAppearanceMapped) {
++        if (g_hall_hub && message.size() >= 8 && message[4] == 'G') {
++            card_message(rt, source, message);
++            return;
++        }
+         if (message.size() >= 8 && (message[4] == kMessageAppearance || message[4] == kMessagePosition || message[4] == kMessageQuest)) {
+             if (g_hall_hub) on_hub_message(rt, source, message);
+             return;
+@@ -2583,6 +2753,10 @@ int main(int argc, char **argv) {
+             runtime.register_hook("mh_hall_player_info_draw", &on_player_info_draw);
+             runtime.register_hook("mh_hall_player_info_drawn", &on_player_info_end);
+             if (g_hall_hub) {
++                runtime.register_hook("mh_hall_card_open", &on_card_open);
++                runtime.register_hook("mh_hall_card_input", &on_card_input);
++                runtime.register_hook("mh_hall_card_target", &on_card_target);
++                runtime.register_hook("mh_hall_card_wait", &on_card_wait);
+                 runtime.set_adhoc_visible_peers(3);
+                 runtime.set_adhoc_send_observer(&on_game_datagram_sent);
+             }
+diff --git a/games/mhfu/regions/ULES01213/symbols.toml b/games/mhfu/regions/ULES01213/symbols.toml
+index 7935407..b7c73e7 100644
+--- a/games/mhfu/regions/ULES01213/symbols.toml
++++ b/games/mhfu/regions/ULES01213/symbols.toml
+@@ -47,6 +47,8 @@ mh_obj_manager = 0x08A62C5C # ObjManager*; its model memory tables start at +0x8
+ mh_game_sys_ptr = 0x089CC438 # GameSys*; the player's equipment (6 x 12 bytes, weapon first) at +0x4C0
+ mh_peer_table_ptr = 0x09A0B544 # the hall's peers: count (s8) at +0xEE3, 0xC8-byte entries at +0x57C (MAC, name, look)
+ mh_hall_local_mac = 0x09A2887C # 0889C518 returns this MAC, excluded by Player Info (0883B3D4)
++mh_hall_card_ptr = 0x09A5242C # GuildCard*
++mh_hall_card_receive = 0x088FC810 # native receiver, called by 0889B2D8
+ mh_lobby_player_queue_ptr = 0x09B23690 # lobby_task's queue of player arrivals, departures and equipment swaps
+ mh_lobby_player_leave = 0x09A7CB38 # (queue, slot): queue a departure
+ mh_lobby_player_arrive = 0x09A7C9B8 # (queue, slot, peer entry + 0x20): queue an arrival
+@@ -279,6 +281,10 @@ mh_hall_player_info_update  = "executable 0x088351A8 call"     # the cockpit men
+ mh_hall_player_info_updated = "executable 0x088351B0 call"     # ... and has returned
+ mh_hall_player_info_draw    = "executable 0x0883482C call"     # the cockpit menu's Player Info screen is drawn (08839F64: the list, or the chosen player's entry by MAC)
+ mh_hall_player_info_drawn   = "executable 0x08834834 call"     # ... and has returned
++mh_hall_card_open = "executable 0x088F227C call" # s2 GuildCard, after the three native recipients are filled
++mh_hall_card_input = "executable 0x088F228C call" # s2 GuildCard, s1 buttons, list mode
++mh_hall_card_target = "executable 0x088F25B0 call" # s3 recipient row, v1 selection, before sending
++mh_hall_card_wait = "executable 0x088F268C call" # s2 GuildCard, waiting for acknowledgments
+ mh_model_slots_copy         = "executable 0x08867058 call"     # ObjManager slot copy entry (a1 to, a2 from, a3 mode)
+ mh_hall_seat_update         = "lobby_task.ovl 0x09AAC0A4 call" # a hunter seated at a hall table, each frame (s1 the Player)
+ mh_hall_guide_stand_up      = "executable 0x08836C78 call"     # the action guide has printed Stand Up (s3 the Player, s4 the cockpit)
+diff --git a/games/mhfu/tests/test_hall_card.cpp b/games/mhfu/tests/test_hall_card.cpp
+new file mode 100644
+index 0000000..49259cc
+--- /dev/null
++++ b/games/mhfu/tests/test_hall_card.cpp
+@@ -0,0 +1,26 @@
++#include "check.hpp"
++#include "hall_card.hpp"
++
++int main() {
++    hall::Card c;
++    std::array<std::uint8_t, hall::Card::size> data{};
++    for (std::size_t i = 0; i < data.size(); ++i) data[i] = static_cast<std::uint8_t>(i);
++    auto piece = [&](std::size_t i) { return std::span(data).subspan(i * c.chunk, c.length(i)); };
++    MHF_CHECK(!c.take(0, 0, piece(0), 1));
++    MHF_CHECK(!c.take(1, 6, {}, 1));
++    MHF_CHECK(!c.take(1, 0, piece(5), 1));
++    MHF_CHECK(!c.take(1, 5, piece(0), 1));
++    for (auto i : {5u, 3u, 2u, 0u, 2u, 1u}) MHF_CHECK(c.take(1, i, piece(i), 2));
++    MHF_CHECK(c.mask != c.complete);
++    MHF_CHECK(c.take(1, 4, piece(4), 3));
++    MHF_CHECK(c.mask == c.complete && c.bytes == data);
++    c.result = 2;
++    MHF_CHECK(c.take(1, 0, piece(1), 4));
++    MHF_CHECK(c.result == 2 && c.bytes == data);
++    MHF_CHECK(c.take(2, 1, piece(1), 5));
++    MHF_CHECK(c.result == 0 && c.mask == 2);
++    MHF_CHECK(!c.take(1, 5, piece(5), 6));
++    MHF_CHECK(c.take(0xFFFFFFFE, 1, piece(1), 12'000'000));
++    MHF_CHECK(c.take(3, 0, piece(0), 12'000'001) && c.mask == 1);
++    return mhf::test::finish("test_hall_card");
++}
+diff --git a/games/mhfu/tests/test_region_maps.cpp b/games/mhfu/tests/test_region_maps.cpp
+index 4538e46..776e272 100644
+--- a/games/mhfu/tests/test_region_maps.cpp
++++ b/games/mhfu/tests/test_region_maps.cpp
+@@ -122,7 +122,7 @@ void check_release(const std::string &disc_id, const std::vector<std::string> &o
+     MHF_CHECK(entries.contains("mh_pad_pressed"));
+     MHF_CHECK(pad_updated == (entries.contains("mh_pad_pressed") && entries.at("mh_pad_pressed").has_value()));
+     MHF_CHECK(smithy_patches.size() == 9);
+-    MHF_CHECK(hall_patches.empty() || hall_patches.size() == 32); // all of them, or none for a release not mapped yet
++    MHF_CHECK(hall_patches.empty() || hall_patches.size() == 36); // all of them, or none for a release not mapped yet
+     MHF_CHECK(camera_patches == (camera_mapped ? std::set<std::string>({"mh_camera_buttons_copied",
+                                                                         "mh_camera_tilt_preset_chosen",
+                                                                         "mh_camera_turn_buttons_test",
+diff --git a/platforms/psp/runtime/include/mhf/psp/runtime.hpp b/platforms/psp/runtime/include/mhf/psp/runtime.hpp
+index a0e053e..e029d7c 100644
+--- a/platforms/psp/runtime/include/mhf/psp/runtime.hpp
++++ b/platforms/psp/runtime/include/mhf/psp/runtime.hpp
+@@ -213,6 +213,8 @@ public:
+     static constexpr std::array<std::uint8_t, 4> kAdhocMessageMagic{'M', 'H', 'F', 'X'};
+     void set_adhoc_message_handler(AdhocMessageHandler handler);
+     void send_adhoc_message(std::vector<std::uint8_t> message);
++    // Private application data, addressed to one current member only (no broadcast fallback).
++    void send_adhoc_message_to(const std::array<std::uint8_t, 6> &destination, std::vector<std::uint8_t> message);
+     // Sends and takes those messages now when the game sees no other player (it then neither sends nor receives).
+     void pump_adhoc_messages();
+     // A hall for more players than the game has slots: the game sees at most `count` other players of the group, those
+diff --git a/platforms/psp/runtime/src/hle_net.cpp b/platforms/psp/runtime/src/hle_net.cpp
+index 2b1373e..589ae40 100644
+--- a/platforms/psp/runtime/src/hle_net.cpp
++++ b/platforms/psp/runtime/src/hle_net.cpp
+@@ -299,7 +299,7 @@ void NetState::hub_update(std::uint64_t now_us) {
+         if (hub_has_target) std::copy(hub_target.begin(), hub_target.end(), m.begin() + 14);
+         m[20] = hub_page;
+         if (host_outbox.size() >= 64) host_outbox.erase(host_outbox.begin());
+-        host_outbox.push_back(std::move(m));
++        host_outbox.push_back({std::move(m), std::nullopt});
+     }
+     // The ranking: this player and the settled players it heard, oldest first; the game sees the others of its group.
+     std::vector<std::pair<std::uint64_t, adhoc::Mac>> ranked;
+@@ -647,7 +647,13 @@ void Runtime::pump_adhoc_messages() { hle::net_pump_host_messages(*this, hle::ne
+ void Runtime::send_adhoc_message(std::vector<std::uint8_t> message) {
+     auto &outbox = hle::net_state(*this).host_outbox;
+     if (outbox.size() >= 64) outbox.erase(outbox.begin()); // nothing sends: keep the newest
+-    outbox.push_back(std::move(message));
++    outbox.push_back({std::move(message), std::nullopt});
++}
++
++void Runtime::send_adhoc_message_to(const adhoc::Mac &destination, std::vector<std::uint8_t> message) {
++    auto &outbox = hle::net_state(*this).host_outbox;
++    if (outbox.size() >= 64) return;
++    outbox.push_back({std::move(message), destination});
+ }
+ 
+ void Runtime::set_adhoc_server(std::string_view server) {
+diff --git a/platforms/psp/runtime/src/hle_net.hpp b/platforms/psp/runtime/src/hle_net.hpp
+index df3fa11..97bd55d 100644
+--- a/platforms/psp/runtime/src/hle_net.hpp
++++ b/platforms/psp/runtime/src/hle_net.hpp
+@@ -15,6 +15,7 @@
+ #include <cstdlib>
+ #include <map>
+ #include <memory>
++#include <optional>
+ #include <string>
+ #include <vector>
+ 
+@@ -48,7 +49,11 @@ struct NetState {
+     bool server_pending = false;
+     adhoc::Mac mac{};
+     // Runtime::send_adhoc_message: waiting for the game's next datagram, which says the socket and port to use.
+-    std::vector<std::vector<std::uint8_t>> host_outbox;
++    struct HostMessage {
++        std::vector<std::uint8_t> data;
++        std::optional<adhoc::Mac> destination;
++    };
++    std::vector<HostMessage> host_outbox;
+     int host_socket = -1;          // the socket and port of the game's last send, where host_outbox goes
+     std::uint16_t host_port = 0;
+     Runtime::AdhocMessageHandler host_handler = nullptr;
+diff --git a/platforms/psp/runtime/src/hle_net_sockets.cpp b/platforms/psp/runtime/src/hle_net_sockets.cpp
+index 893b217..efaeccd 100644
+--- a/platforms/psp/runtime/src/hle_net_sockets.cpp
++++ b/platforms/psp/runtime/src/hle_net_sockets.cpp
+@@ -141,8 +141,9 @@ void PdpDelete(Runtime &rt, Context &ctx) {
+ // to every player; they leave on the game's next send or receive, as a hall player who stands still sends nothing.
+ void flush_host_outbox(NetState &s) {
+     if (s.host_outbox.empty() || s.host_socket < 0) return;
+-    for (const auto &message : s.host_outbox) {
++    for (const auto &[message, destination] : s.host_outbox) {
+         for (const ad::Peer &peer : s.adhocctl->peers()) {
++            if (destination && peer.mac != *destination) continue;
+             (void)s.sockets->pdp_send(s.host_socket, peer.mac, s.host_port, message.data(), static_cast<std::uint32_t>(message.size()));
+         }
+     }
+-- 
+2.47.3
+

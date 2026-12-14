@@ -27,9 +27,9 @@ connu de 5. Rien ici ne permet d’affirmer qu’il est nécessaire à la récep
   ce résultat et les indices 0 à 5. C’est cohérent avec un rejet de sa propre carte.
 - À `0889B310`, l’émetteur avance au morceau suivant ou, au sixième, appelle `088FC724`.
 
-## Prochain contrôle
+## Essai du patch 0030
 
-Rejouer avec deux personnages créés indépendamment, d’abord dans la même quête. Vérifier le résultat
-à l’écran et dans Card List, puis comparer avec les échanges entre figurants. Conserver les validations
-natives, y compris le refus de sa propre carte. Le kit Windows accepte deux dossiers de sauvegarde.
-Les traces brutes contiennent des données de personnage et restent locales.
+Trois clients dans le hall 22, sans quête commune. Hunter a choisi qq sur la deuxième ligne.
+MHForever a envoyé six fragments ciblés. Le jeu a renvoyé le résultat 2, le donneur a vu la
+confirmation et qq a reçu la carte. Après classement, la fiche de Hunter s’ouvre dans Card List.
+Utiliser deux personnages créés indépendamment. Les traces brutes restent locales.

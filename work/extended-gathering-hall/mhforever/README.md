@@ -31,6 +31,8 @@ Seule la version européenne **ULES01213 v1.01** est prise en charge pour l'inst
 | 0027 | **L'état de quête dure pendant la quête** (session Windows) : il n'est oublié qu'au retour au hall, sinon les membres ne se voyaient plus en quête. |
 | 0028 | **Correctif de LeWonkie** (`hub-fix`) : les cibles d'un hôte qui annule deviennent caduques, le rôle d'hôte prime sur une ancienne cible, et quitter le hall efface l'état du tableau. |
 | 0029 | Player Info étendu aux figurants avec L/R, trois autres chasseurs par page. La table temporaire sert uniquement au menu. [Kit de compilation Windows et scénario](windows/LISEZMOI.md). |
+| 0030 | Guild Card → Give entre figurants. Envoi ciblé en six morceaux et traitement par le jeu. |
+| 0031 | Give et Receive entre figurants. Offres ciblées, acceptation et reçu. [Protocole et tests](GIVE_RECEIVE.md). |
 
 Voir aussi les [premiers essais de Guild Card](GUILD_CARD.md) avec deux copies du même personnage.
 

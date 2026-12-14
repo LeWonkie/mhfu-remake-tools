@@ -1,15 +1,11 @@
-# Relais Windows · 0029
+# Relais Windows · 0031
 
-Reprends les tests du hall étendu en français. Suis LISEZMOI.md pour compiler eeb64ec dans un répertoire
-séparé et utiliser Start-Hall5.ps1 avec les chemins locaux existants. Préserve les sauvegardes et dépôts.
-Le test Windows du 0028 a validé deux quêtes simultanées, à trois et deux, jusqu’au retour au hall.
+Compiler 6227eb7 avec Build-Hall.ps1 puis suivre LISEZMOI.md. Conserver les originaux des
+sauvegardes et travailler sur des copies jetables. Pour la carte et les Felynes, choisir deux
+personnages distincts avec cuisine ouverte et une place libre dans la réserve du destinataire.
 
-Sur Linux, 51 tests passent. Dans le hall 24, le client 6 affiche les cinq autres en deux pages, sans pair
-natif. Les personnages de test ont le même nom. Priorité à la vérification des identités avec des personnages
-distincts, puis à une équipe pleine et à un départ pendant la consultation. Contrôler les lignes du journal
-indiquées dans LISEZMOI.md. Retourner la version, les scénarios, les résultats et les traces pertinentes
-sans publier d’ISO, de sauvegarde, d’ELF, de binaire ou de code généré.
-
-Le choix du projet est de relayer les interactions par MHForever. Conserver le groupe de quête lors de
-l’ouverture des menus. Player Info utilise une copie locale temporaire, avec une place pour soi et trois
-pour les autres. Guild Card, Give Comrade et Receive restent à étudier séparément.
+Sur Linux, les 60 tests passent. Les essais entre figurants ont confirmé les échanges de Méga
+Potions dans les deux sens, Brian dans la réserve après réception et la carte de Hunter chez qq.
+Vérifier en priorité l’annulation immédiate, le changement de page à cinq, la conservation de
+l’équipe de quête et un échange entre coéquipiers. Vérifier les stocks avant et après chaque essai.
+Renvoyer le scénario, la version et les résultats des deux côtés. Garder les données du jeu en local.
