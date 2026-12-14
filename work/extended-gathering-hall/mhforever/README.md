@@ -30,6 +30,7 @@ Seule la version européenne **ULES01213 v1.01** est prise en charge pour l'inst
 | 0026 | **Quêtes portées par MHForever** : un joueur devant le tableau le signale ; chaque client lui attribue jusqu'à 3 hôtes ayant de la place, qui le voient aussi, et □ au tableau liste directement leurs quêtes (△ affiche les 3 suivantes s'il y en a plus). Rejoindre fait de l'hôte la cible du joueur jusqu'à la fin de la quête. |
 | 0027 | **L'état de quête dure pendant la quête** (session Windows) : il n'est oublié qu'au retour au hall, sinon les membres ne se voyaient plus en quête. |
 | 0028 | **Correctif de LeWonkie** (`hub-fix`) : les cibles d'un hôte qui annule deviennent caduques, le rôle d'hôte prime sur une ancienne cible, et quitter le hall efface l'état du tableau. |
+| 0029 | Player Info étendu aux figurants avec L/R, trois autres chasseurs par page. La table temporaire sert uniquement au menu. [Kit de compilation Windows et scénario](windows/LISEZMOI.md). |
 
 Les détails, les adresses et les tests sont dans `../HALL_BOX_FINDINGS.md`.
 
@@ -56,6 +57,8 @@ Les détails, les adresses et les tests sont dans `../HALL_BOX_FINDINGS.md`.
    Le programme compilé contient le code de **votre** copie du jeu : il ne doit pas être partagé.
 
 ## Utiliser
+
+- Avec `--hall-hub`, Start → Player Info permet de parcourir les chasseurs avec L/R. Test local à six instances, cinq figurants affichés sur deux pages (3 + 2). La fiche reprend les données à l’arrivée. Les dons entre figurants restent à implémenter.
 
 - Options du jeu : `--hall-change-equipment`, `--hall-felyne-meal` (ou les réglages du launcher du même nom).
 - Tous les joueurs d'un même hall doivent avoir cette version avec l'option activée : un client officiel ignore le
