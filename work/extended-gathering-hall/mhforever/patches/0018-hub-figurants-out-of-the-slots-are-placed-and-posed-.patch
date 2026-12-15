@@ -1,0 +1,112 @@
+From 2b15749e716dc44036c0908fdd745f9354a78be3 Mon Sep 17 00:00:00 2001
+From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 19:46:06 +0100
+Subject: [PATCH 18/24] hub: figurants out of the slots are placed and posed
+ each frame
+
+PlayerManager::player_mk and yure_move call Player::player_modify (which
+places and poses the model) and the hair's move for the 6 player slots only:
+a figurant taken out of slot 5 kept moving (+0x200) while its model stayed
+where it was loaded (seen on Windows: only the 5th's label moved for 1-4, and
+the 5th saw its 4 figurants still). Both calls now follow for every figurant.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ games/mhfu/host/main.cpp                  | 27 +++++++++++++++++++++++
+ games/mhfu/regions/ULES01213/symbols.toml |  4 ++++
+ games/mhfu/tests/test_region_maps.cpp     |  5 +++--
+ 3 files changed, 34 insertions(+), 2 deletions(-)
+
+diff --git a/games/mhfu/host/main.cpp b/games/mhfu/host/main.cpp
+index 57ae919..880ef29 100644
+--- a/games/mhfu/host/main.cpp
++++ b/games/mhfu/host/main.cpp
+@@ -708,6 +708,31 @@ void hub_frame(Runtime &rt, Context &ctx) {
+     }
+ }
+ 
++// PlayerManager::player_mk and yure_move go over the 6 player slots only: figurants out of the slots get the same calls
++// (Player::player_modify, which places and poses the model, and the hair's move) right after.
++void on_players_modified(Runtime &rt, Context &ctx) {
++    if (!g_hall_hub) return;
++    psprecomp::GuestMemory &m = rt.memory();
++    for (const Figurant &f : g_figurants) {
++        if (f.stage != FigurantStage::Live || f.player == 0 || (m.load32(f.player + 4) & 1) == 0) continue;
++        Context call = ctx;
++        call.gpr[4] = f.player;
++        rt.call(call, *region::mh_player_modify);
++    }
++}
++void on_players_hair_moved(Runtime &rt, Context &ctx) {
++    if (!g_hall_hub) return;
++    psprecomp::GuestMemory &m = rt.memory();
++    for (const Figurant &f : g_figurants) {
++        if (f.stage != FigurantStage::Live || f.player == 0) continue;
++        const std::uint32_t flags = m.load32(f.player + 4);
++        if ((flags & 3) != 3 || (m.load32(f.player + 0x410) & 0x200) == 0) continue;
++        Context call = ctx;
++        call.gpr[4] = f.player;
++        rt.call(call, *region::mh_player_move_hair);
++    }
++}
++
+ // The figurant's name label: the cockpit looks the name up in the game's peer table, where a figurant is not; the
+ // lookup is given slot 1 (so the label is drawn) and the name and weapon type are then the figurant's own entry's.
+ void on_label_name_ready(Runtime &rt, Context &ctx) {
+@@ -2199,6 +2224,8 @@ int main(int argc, char **argv) {
+             if (clone_test() || g_hall_hub) runtime.enable_patch("mh_label_players_bound");
+             runtime.register_hook("mh_label_name_ready", &on_label_name_ready);
+             runtime.register_hook("mh_label_player", &on_label_player);
++            runtime.register_hook("mh_players_modified", &on_players_modified);
++            runtime.register_hook("mh_players_hair_moved", &on_players_hair_moved);
+             if (g_hall_hub) {
+                 runtime.set_adhoc_visible_peers(3);
+                 runtime.set_adhoc_send_observer(&on_game_datagram_sent);
+diff --git a/games/mhfu/regions/ULES01213/symbols.toml b/games/mhfu/regions/ULES01213/symbols.toml
+index d8e2b1b..b42bc62 100644
+--- a/games/mhfu/regions/ULES01213/symbols.toml
++++ b/games/mhfu/regions/ULES01213/symbols.toml
+@@ -50,6 +50,8 @@ mh_lobby_player_queue_ptr = 0x09B23690 # lobby_task's queue of player arrivals,
+ mh_lobby_player_leave = 0x09A7CB38 # (queue, slot): queue a departure
+ mh_lobby_player_arrive = 0x09A7C9B8 # (queue, slot, peer entry + 0x20): queue an arrival
+ mh_lobby_remote_moved = 0x09AB0928 # (player, message): a remote hunter's position message (x +0xC, z +0x10, heading +0x14, action +0x17/+0x18, flag +0x19)
++mh_player_modify = 0x088D2894 # (player) Player::player_modify: the model's pose and place from the Player, each frame
++mh_player_move_hair = 0x088D2E04 # (player) Player::yure_move_hair
+ mh_box_menu_texts_village = 0x09B05058 # lobby_task: the box menu's text ids (u16 x 6) at home
+ mh_kitchen_ptr = 0x09CFB898 # game_sub: the Felyne Kitchen object (its meal menu at +0x70), set in the hall too
+ mh_meal_menu_open = 0x09C1CAF0 # (kitchen) the meal menu starts: Meal A, Meal B, Today's Meals, the price
+@@ -262,6 +264,8 @@ mh_player_fix_vram_end      = "executable 0x08866BCC call"     # ObjManager::get
+ mh_player_draw              = "executable 0x088DB0A0 call"     # PlayerManager::draw (a0): queues the PLAYER object list, skipping those with SKIP_DRAW
+ mh_label_players_bound      = "executable 0x08835F24 immediate 22"  # the cockpit's name labels: loop over PlayerManager slots 0-3 (slti 4); 6 slots and 16 figurants
+ mh_label_player             = "executable 0x088355A8 call"     # v0 the Player of label loop index s2 (PlayerManager::getPlayer, 0 past slot 5)
++mh_players_modified         = "executable 0x088DB388 call"     # PlayerManager::player_mk after its loop over slots 0-5 (player_modify: the model's pose and place)
++mh_players_hair_moved       = "executable 0x088DB410 call"     # PlayerManager::yure_move after its loop over slots 0-5 (hair)
+ mh_label_peer_index         = "executable 0x0883B498 call"     # (cockpit, pl_id): the peer index of the lobby slot's MAC, -1 skips the label
+ mh_label_name_ready         = "executable 0x08835660 call"     # a label's name (s3, UTF-16) and weapon type (s7) are set, s1 the hunter
+ mh_model_slots_copy         = "executable 0x08867058 call"     # ObjManager slot copy entry (a1 to, a2 from, a3 mode)
+diff --git a/games/mhfu/tests/test_region_maps.cpp b/games/mhfu/tests/test_region_maps.cpp
+index 7544078..06f156d 100644
+--- a/games/mhfu/tests/test_region_maps.cpp
++++ b/games/mhfu/tests/test_region_maps.cpp
+@@ -105,7 +105,8 @@ void check_release(const std::string &disc_id, const std::vector<std::string> &o
+             pad_updated = true;
+         } else if (p.patch.name.starts_with("mh_hall_") || p.patch.name.starts_with("mh_equip_swap_") ||
+                    p.patch.name.starts_with("mh_lobby_") || p.patch.name == "mh_model_slots_copy" ||
+-                   p.patch.name == "mh_player_fix_vram_end" || p.patch.name == "mh_player_draw" || p.patch.name.rfind("mh_label_", 0) == 0) {
++                   p.patch.name == "mh_player_fix_vram_end" || p.patch.name == "mh_player_draw" || p.patch.name.rfind("mh_label_", 0) == 0 ||
++                   p.patch.name.starts_with("mh_players_")) {
+             // --hall-change-equipment and --hall-felyne-meal (mapped for Europe only).
+             MHF_CHECK(p.module == "lobby_task.ovl" || p.module == "executable");
+             hall_patches.insert(p.patch.name);
+@@ -121,7 +122,7 @@ void check_release(const std::string &disc_id, const std::vector<std::string> &o
+     MHF_CHECK(entries.contains("mh_pad_pressed"));
+     MHF_CHECK(pad_updated == (entries.contains("mh_pad_pressed") && entries.at("mh_pad_pressed").has_value()));
+     MHF_CHECK(smithy_patches.size() == 9);
+-    MHF_CHECK(hall_patches.empty() || hall_patches.size() == 22); // all of them, or none for a release not mapped yet
++    MHF_CHECK(hall_patches.empty() || hall_patches.size() == 24); // all of them, or none for a release not mapped yet
+     MHF_CHECK(camera_patches == (camera_mapped ? std::set<std::string>({"mh_camera_buttons_copied",
+                                                                         "mh_camera_tilt_preset_chosen",
+                                                                         "mh_camera_turn_buttons_test",
+-- 
+2.47.3
+

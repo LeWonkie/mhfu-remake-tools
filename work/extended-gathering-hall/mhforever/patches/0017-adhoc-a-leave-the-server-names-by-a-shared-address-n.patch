@@ -1,0 +1,201 @@
+From 3864f671cf5f17c2427cf1836dc8dd83ad1bc721 Mon Sep 17 00:00:00 2001
+From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 18:17:03 +0100
+Subject: [PATCH 17/24] adhoc: a leave the server names by a shared address no
+ longer empties the list
+
+The ad hoc server names a player that left by its IP address. Players
+behind one router, or several games on one PC, share it, so one of
+them leaving removed them all: with 5 games on one PC on socom.cc,
+Hunter5 leaving the hall left players 1-4 seeing nobody. The players
+of that address now stay, unsure; each one heard again (any datagram)
+is sure, and one that says nothing for 4 s is dropped.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ platforms/psp/runtime/src/adhocctl.cpp        | 22 ++++++++++++++++--
+ platforms/psp/runtime/src/adhocctl.hpp        |  9 +++++++-
+ platforms/psp/runtime/src/hle_net.cpp         | 23 +++++++++++++++++++
+ platforms/psp/runtime/src/hle_net.hpp         |  4 ++++
+ platforms/psp/runtime/src/hle_net_sockets.cpp |  3 +++
+ platforms/psp/tests/test_adhocctl.cpp         | 12 ++++++++++
+ 6 files changed, 70 insertions(+), 3 deletions(-)
+
+diff --git a/platforms/psp/runtime/src/adhocctl.cpp b/platforms/psp/runtime/src/adhocctl.cpp
+index 7bf3fc5..bb98406 100644
+--- a/platforms/psp/runtime/src/adhocctl.cpp
++++ b/platforms/psp/runtime/src/adhocctl.cpp
+@@ -163,6 +163,16 @@ std::uint32_t Adhocctl::scan() {
+     return 0;
+ }
+ 
++void Adhocctl::heard_from(const Mac &mac) {
++    for (Peer &p : peers_) {
++        if (p.mac == mac) p.unsure = false;
++    }
++}
++
++void Adhocctl::drop_peer(const Mac &mac) {
++    peers_.erase(std::remove_if(peers_.begin(), peers_.end(), [&](const Peer &p) { return p.mac == mac; }), peers_.end());
++}
++
+ std::vector<Notification> Adhocctl::poll() {
+     std::vector<Notification> out;
+     out.swap(pending_);
+@@ -213,9 +223,17 @@ std::vector<Notification> Adhocctl::poll() {
+                 out.push_back({kEventConnect, 0});
+             }
+             break;
+-        case LinkEvent::Kind::Disconnect:
+-            peers_.erase(std::remove_if(peers_.begin(), peers_.end(), [&](const Peer &p) { return p.id == e.id; }), peers_.end());
++        case LinkEvent::Kind::Disconnect: {
++            // The server names the player that left by its IP address. When several players have it (one router, one
++            // PC), which one left is not known: they all stay, unsure, until each is heard again or dropped.
++            const auto same = std::count_if(peers_.begin(), peers_.end(), [&](const Peer &p) { return p.id == e.id; });
++            if (same <= 1) {
++                peers_.erase(std::remove_if(peers_.begin(), peers_.end(), [&](const Peer &p) { return p.id == e.id; }), peers_.end());
++            } else {
++                for (Peer &p : peers_) p.unsure = p.unsure || p.id == e.id;
++            }
+             break;
++        }
+         case LinkEvent::Kind::Chat: break;
+         case LinkEvent::Kind::Error:
+             discard_scan_ = false;
+diff --git a/platforms/psp/runtime/src/adhocctl.hpp b/platforms/psp/runtime/src/adhocctl.hpp
+index 3313837..461d4fa 100644
+--- a/platforms/psp/runtime/src/adhocctl.hpp
++++ b/platforms/psp/runtime/src/adhocctl.hpp
+@@ -83,7 +83,10 @@ enum Event : std::int32_t { kEventError = 0, kEventConnect = 1, kEventDisconnect
+ struct Peer {
+     Mac mac{};
+     std::string nickname;
+-    std::uint32_t id{};
++    std::uint32_t id{}; // the server's: the player's IP address, which players behind one router or on one PC share
++    // The server said that a player of this id left, and several have it: this one may be gone, or still here.
++    // heard_from() clears it; drop_peer() removes the player.
++    bool unsure = false;
+ };
+ 
+ struct ScanGroup {
+@@ -128,6 +131,10 @@ public:
+ 
+     [[nodiscard]] State state() const noexcept { return state_; }
+     [[nodiscard]] const std::vector<Peer> &peers() const noexcept { return peers_; }
++    // A datagram came from this player: it is still here.
++    void heard_from(const Mac &mac);
++    // A player the server's word left unsure, gone for good (it said nothing for a while).
++    void drop_peer(const Mac &mac);
+     [[nodiscard]] const std::vector<ScanGroup> &groups() const noexcept { return groups_; }
+     [[nodiscard]] const Mac &leader() const noexcept { return leader_; }
+     [[nodiscard]] bool online() const { return link_ != nullptr && link_->online(); }
+diff --git a/platforms/psp/runtime/src/hle_net.cpp b/platforms/psp/runtime/src/hle_net.cpp
+index 97c7579..8f7616b 100644
+--- a/platforms/psp/runtime/src/hle_net.cpp
++++ b/platforms/psp/runtime/src/hle_net.cpp
+@@ -234,6 +234,28 @@ bool NetState::hub_take(const adhoc::Mac &source, const std::uint8_t *data, std:
+     return true;
+ }
+ 
++void NetState::prune_unsure(std::uint64_t now_us) {
++    constexpr std::uint64_t kUnsureFor = 4'000'000;
++    if (adhocctl == nullptr) return;
++    std::vector<adhoc::Mac> gone;
++    for (const adhoc::Peer &p : adhocctl->peers()) {
++        if (!p.unsure) continue;
++        const auto [it, fresh] = unsure_since.try_emplace(p.mac, now_us);
++        if (!fresh && now_us - it->second >= kUnsureFor) gone.push_back(p.mac);
++    }
++    for (auto it = unsure_since.begin(); it != unsure_since.end();) {
++        const auto &peers = adhocctl->peers();
++        const bool still = std::any_of(peers.begin(), peers.end(), [&](const adhoc::Peer &p) { return p.mac == it->first && p.unsure; });
++        it = still ? std::next(it) : unsure_since.erase(it);
++    }
++    for (const adhoc::Mac &m : gone) {
++        adhocctl->drop_peer(m);
++        unsure_since.erase(m);
++        std::fprintf(stderr, "[adhoc] %s left (it said nothing since the server said a player of its address left)\n",
++                     hub_mac_text(m).c_str());
++    }
++}
++
+ void NetState::hub_update(std::uint64_t now_us) {
+     if (visible_peers == 0 || adhocctl == nullptr) return;
+     if (adhocctl->state() != adhoc::State::Connected) {
+@@ -351,6 +373,7 @@ void AdhocctlGetPeerList(Runtime &rt, Context &ctx) {
+     if (!c.initialized()) return ret(ctx, kErrorAdhocctlNotInitialized);
+     const std::uint32_t size_address = arg(ctx, 0), buffer = arg(ctx, 1);
+     NET_TRACE("sceNetAdhocctlGetPeerList(%08X, %08X): %zu peer(s)", size_address, buffer, c.peers().size());
++    net(rt).prune_unsure(rt.now_us());
+     net(rt).hub_update(rt.now_us());
+     if (size_address == 0) return ret(ctx, kErrorInvalidArg);
+     auto &m = rt.memory();
+diff --git a/platforms/psp/runtime/src/hle_net.hpp b/platforms/psp/runtime/src/hle_net.hpp
+index 30b5659..3a74371 100644
+--- a/platforms/psp/runtime/src/hle_net.hpp
++++ b/platforms/psp/runtime/src/hle_net.hpp
+@@ -74,6 +74,10 @@ struct NetState {
+     void hub_update(std::uint64_t now_us);
+     // A seniority message: taken here, never given to the game nor to the game program.
+     bool hub_take(const adhoc::Mac &source, const std::uint8_t *data, std::uint32_t length, std::uint64_t now_us);
++    // The players the server's word left unsure (adhoc::Peer::unsure), since when: dropped after kUnsureFor without a
++    // datagram. prune_unsure() runs with the game's peer list calls and the game program's message pump.
++    std::map<adhoc::Mac, std::uint64_t> unsure_since;
++    void prune_unsure(std::uint64_t now_us);
+     std::int32_t discover_status = kDiscoverNone;
+     std::uint32_t discover_params = 0;
+     bool discover_stopping = false;
+diff --git a/platforms/psp/runtime/src/hle_net_sockets.cpp b/platforms/psp/runtime/src/hle_net_sockets.cpp
+index 2d463c8..e9b4a9a 100644
+--- a/platforms/psp/runtime/src/hle_net_sockets.cpp
++++ b/platforms/psp/runtime/src/hle_net_sockets.cpp
+@@ -153,6 +153,7 @@ void flush_host_outbox(NetState &s) {
+ // Runtime::pump_adhoc_messages: the game program's messages also come and go while the game itself neither sends nor
+ // receives, which it does when it sees no other player. Only then: every datagram is the game program's or a hidden one.
+ void pump_host_messages(Runtime &rt, NetState &s) {
++    s.prune_unsure(rt.now_us());
+     s.hub_update(rt.now_us());
+     if (s.host_socket < 0 || s.sockets == nullptr || s.game_peer_count() != 0) return;
+     flush_host_outbox(s);
+@@ -162,6 +163,7 @@ void pump_host_messages(Runtime &rt, NetState &s) {
+         std::uint16_t port = 0;
+         std::uint32_t length = static_cast<std::uint32_t>(buffer.size());
+         if (s.sockets->pdp_recv(s.host_socket, source, port, buffer.data(), length) != 0) return;
++        s.adhocctl->heard_from(source);
+         if (s.hub_take(source, buffer.data(), length, rt.now_us())) continue;
+         if (s.host_handler != nullptr && length >= Runtime::kAdhocMessageMagic.size() &&
+             std::equal(Runtime::kAdhocMessageMagic.begin(), Runtime::kAdhocMessageMagic.end(), buffer.begin())) {
+@@ -243,6 +245,7 @@ void PdpRecv(Runtime &rt, Context &ctx) {
+     // The game program's messages and a hidden player's datagrams are not the game's: they are all taken now (the game
+     // reads one datagram a call, and these would pile up behind its own), and the game gets the next one of its own.
+     auto not_for_the_game = [&] {
++        s.adhocctl->heard_from(source);
+         if (s.hub_take(source, buffer.data(), length, rt.now_us())) return true;
+         if (s.host_handler != nullptr && length >= Runtime::kAdhocMessageMagic.size() &&
+             std::equal(Runtime::kAdhocMessageMagic.begin(), Runtime::kAdhocMessageMagic.end(), buffer.begin())) {
+diff --git a/platforms/psp/tests/test_adhocctl.cpp b/platforms/psp/tests/test_adhocctl.cpp
+index 6e517eb..0675521 100644
+--- a/platforms/psp/tests/test_adhocctl.cpp
++++ b/platforms/psp/tests/test_adhocctl.cpp
+@@ -141,6 +141,18 @@ int main() {
+         MHF_CHECK(c.poll().empty());
+         MHF_CHECK(c.peers().size() == 1 && c.peers()[0].nickname == "Rathian II");
+ 
++        // Players with one address (one router, one PC): the server's word that a player of it left leaves them all
++        // unsure; one heard again is sure, one dropped is gone.
++        auto &third = link.say(LinkEvent::Kind::Connect);
++        third.mac = mac(3);
++        third.id = 11;
++        link.say(LinkEvent::Kind::Disconnect).id = 11;
++        MHF_CHECK(c.poll().empty());
++        MHF_CHECK(c.peers().size() == 2 && c.peers()[0].unsure && c.peers()[1].unsure);
++        c.heard_from(mac(2));
++        c.drop_peer(mac(3));
++        MHF_CHECK(c.peers().size() == 1 && c.peers()[0].mac == mac(2) && !c.peers()[0].unsure);
++
+         // Leaving: the handlers hear DISCONNECT on the next poll, and the group is empty.
+         MHF_CHECK(c.disconnect() == 0);
+         MHF_CHECK(link.disconnects == 1 && c.state() == State::Disconnected && c.peers().empty());
+-- 
+2.47.3
+

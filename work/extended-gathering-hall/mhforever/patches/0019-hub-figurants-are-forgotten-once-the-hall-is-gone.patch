@@ -1,0 +1,90 @@
+From 332c9dd4c7c25b384cc1f565a01cd111794f7f86 Mon Sep 17 00:00:00 2001
+From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 19:59:14 +0100
+Subject: [PATCH 19/24] hub: figurants are forgotten once the hall is gone
+
+The figurant hooks (PlayerManager::draw, player_mk, yure_move, the
+cockpit's name labels) are in the executable and run in quests too. As a
+quest started, game_task took lobby_task's place: hub_frame read the
+lobby's queue from game_task's memory and the live figurants' Players
+were posed and moved after the hall was torn down. On socom.cc, the 4
+games that started the quest crashed in PlayerManager::draw (guest access
+at 0x10400008). The hooks now check that lobby_task is the overlay at the
+lobby's queue; when it is not, the figurants are forgotten and nothing of
+theirs is touched.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ games/mhfu/host/main.cpp | 26 +++++++++++++++++++++-----
+ 1 file changed, 21 insertions(+), 5 deletions(-)
+
+diff --git a/games/mhfu/host/main.cpp b/games/mhfu/host/main.cpp
+index 880ef29..46f676b 100644
+--- a/games/mhfu/host/main.cpp
++++ b/games/mhfu/host/main.cpp
+@@ -573,8 +573,24 @@ void show_figurant(Runtime &rt, Context &ctx, Figurant &f) {
+     }
+ }
+ 
++// The figurants live in the hall (lobby_task). Once another overlay is where it was (a quest: game_task), their Players
++// and the lobby's queue are gone with it: the figurants are forgotten, and nothing of theirs is touched any more (the
++// hooks below run in the executable, in quests too; seen on socom.cc: 4 of 5 games crashed as the quest started).
++bool hub_in_lobby(Runtime &rt) {
++    const mhf::psp::Program *overlay = rt.active_overlay_at(*region::mh_lobby_player_queue_ptr);
++    const bool in_lobby = overlay != nullptr && std::string_view(overlay->name).ends_with("_ovl_lobby_task");
++    if (!in_lobby && !g_figurants.empty()) {
++        hub_log("[hub] the hall is gone: %zu figurant(s) forgotten\n", g_figurants.size());
++        g_figurants.clear();
++        g_pool_used.fill(false);
++        g_bay_owner = -1;
++    }
++    return in_lobby;
++}
++
+ // Each frame (PlayerManager::draw) while the lobby exists.
+ void hub_frame(Runtime &rt, Context &ctx) {
++    if (!hub_in_lobby(rt)) return;
+     psprecomp::GuestMemory &m = rt.memory();
+     const std::uint32_t queue = m.load32(*region::mh_lobby_player_queue_ptr);
+     const std::uint32_t manager = m.load32(*region::mh_player_manager);
+@@ -711,7 +727,7 @@ void hub_frame(Runtime &rt, Context &ctx) {
+ // PlayerManager::player_mk and yure_move go over the 6 player slots only: figurants out of the slots get the same calls
+ // (Player::player_modify, which places and poses the model, and the hair's move) right after.
+ void on_players_modified(Runtime &rt, Context &ctx) {
+-    if (!g_hall_hub) return;
++    if (!g_hall_hub || g_figurants.empty() || !hub_in_lobby(rt)) return;
+     psprecomp::GuestMemory &m = rt.memory();
+     for (const Figurant &f : g_figurants) {
+         if (f.stage != FigurantStage::Live || f.player == 0 || (m.load32(f.player + 4) & 1) == 0) continue;
+@@ -721,7 +737,7 @@ void on_players_modified(Runtime &rt, Context &ctx) {
+     }
+ }
+ void on_players_hair_moved(Runtime &rt, Context &ctx) {
+-    if (!g_hall_hub) return;
++    if (!g_hall_hub || g_figurants.empty() || !hub_in_lobby(rt)) return;
+     psprecomp::GuestMemory &m = rt.memory();
+     for (const Figurant &f : g_figurants) {
+         if (f.stage != FigurantStage::Live || f.player == 0) continue;
+@@ -736,7 +752,7 @@ void on_players_hair_moved(Runtime &rt, Context &ctx) {
+ // The figurant's name label: the cockpit looks the name up in the game's peer table, where a figurant is not; the
+ // lookup is given slot 1 (so the label is drawn) and the name and weapon type are then the figurant's own entry's.
+ void on_label_name_ready(Runtime &rt, Context &ctx) {
+-    if (!g_hall_hub) return;
++    if (!g_hall_hub || g_figurants.empty() || !hub_in_lobby(rt)) return;
+     const std::uint32_t player = ctx.gpr[17];
+     const auto it = std::find_if(g_figurants.begin(), g_figurants.end(), [&](const Figurant &f) { return f.player == player; });
+     if (player == 0 || it == g_figurants.end()) return;
+@@ -747,8 +763,8 @@ void on_label_name_ready(Runtime &rt, Context &ctx) {
+ 
+ // The label loop goes past the game's 6 player slots (mh_label_players_bound): index 6 on are the figurants out of the
+ // slots, whose Player the loop gets here instead of getPlayer's 0.
+-void on_label_player(Runtime &, Context &ctx) {
+-    if (!g_hall_hub || ctx.gpr[18] < 6) return;
++void on_label_player(Runtime &rt, Context &ctx) {
++    if (!g_hall_hub || ctx.gpr[18] < 6 || g_figurants.empty() || !hub_in_lobby(rt)) return;
+     std::uint32_t k = ctx.gpr[18] - 6;
+     for (const Figurant &f : g_figurants) {
+         if (f.stage != FigurantStage::Live) continue;
+-- 
+2.47.3
+

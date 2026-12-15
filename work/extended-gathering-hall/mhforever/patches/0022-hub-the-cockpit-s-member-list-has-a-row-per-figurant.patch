@@ -1,0 +1,125 @@
+From 796b4dbef547eae1190ae19518d0e1f9914caa1c Mon Sep 17 00:00:00 2001
+From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 20:54:39 +0100
+Subject: [PATCH 22/24] hub: the cockpit's member list has a row per figurant
+
+The member list (top right) has a row per peer of the game's table, so the
+figurants were missing from it: the player alone in its group saw only
+itself. Its frame is now sized for the live figurants too, and each gets a
+row drawn by the game's own row function, the peer table pointed for the
+call at a table whose entry 0 is the figurant's entry.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ games/mhfu/host/main.cpp                  | 52 +++++++++++++++++++++++
+ games/mhfu/regions/ULES01213/symbols.toml |  3 ++
+ games/mhfu/tests/test_region_maps.cpp     |  2 +-
+ 3 files changed, 56 insertions(+), 1 deletion(-)
+
+diff --git a/games/mhfu/host/main.cpp b/games/mhfu/host/main.cpp
+index 8ae51c1..c94f90f 100644
+--- a/games/mhfu/host/main.cpp
++++ b/games/mhfu/host/main.cpp
+@@ -789,6 +789,56 @@ void on_label_name_ready(Runtime &rt, Context &ctx) {
+     ctx.gpr[23] = rt.memory().load8(entry + 0x88);
+ }
+ 
++// The cockpit's member list (top right) has a row per peer of the game's table: the figurants get one each too. Its
++// frame is sized for the extra rows, and each is drawn by the game's own row function, its peer table pointed for the
++// call at a table whose entry 0 is the figurant's entry.
++std::uint32_t live_figurants() {
++    return static_cast<std::uint32_t>(std::count_if(g_figurants.begin(), g_figurants.end(),
++                                                    [](const Figurant &f) { return f.stage == FigurantStage::Live; }));
++}
++void on_member_rows(Runtime &rt, Context &ctx) {
++    if (!g_hall_hub || g_figurants.empty() || !hub_in_lobby(rt)) return;
++    ctx.gpr[6] += live_figurants();
++}
++void on_members_done(Runtime &rt, Context &ctx) {
++    if (!g_hall_hub || g_figurants.empty() || !hub_in_lobby(rt)) return;
++    psprecomp::GuestMemory &m = rt.memory();
++    const std::uint32_t cockpit = ctx.gpr[19];
++    if (cockpit == 0 || (m.load32(cockpit + 0x528) & 0x2000) != 0) return; // the list is not drawn in that mode
++    const std::uint32_t table = m.load32(*region::mh_peer_table_ptr);
++    if (table == 0) return;
++    const std::uint32_t sp = ctx.gpr[29];
++    const std::int32_t x = static_cast<std::int16_t>(m.load16(sp + 0x30));
++    const std::int32_t y = static_cast<std::int16_t>(m.load16(sp + 0x32));
++    const std::uint32_t height = m.load16(sp + 0x34);
++    std::uint32_t row = ctx.gpr[18];
++    // A shown peer's row state (+0xBE, +0xBF), for the figurants' rows to look the same.
++    const std::uint8_t state_be = m.load8(table + 0x57C + 0xBE), state_bf = m.load8(table + 0x57C + 0xBF);
++    for (const Figurant &f : g_figurants) {
++        if (f.stage != FigurantStage::Live) continue;
++        const std::uint32_t entry = figurant_entry(f);
++        const std::uint32_t fake = entry - 0x57C;
++        const std::uint8_t saved_count = m.load8(fake + 0xEE3);
++        const std::uint8_t saved_be = m.load8(entry + 0xBE), saved_bf = m.load8(entry + 0xBF);
++        m.store8(fake + 0xEE3, 0);
++        m.store8(entry + 0xBE, state_be);
++        m.store8(entry + 0xBF, state_bf);
++        m.store32(*region::mh_peer_table_ptr, fake);
++        Context call = ctx;
++        call.gpr[4] = cockpit;
++        call.gpr[5] = static_cast<std::uint32_t>(x);
++        call.gpr[6] = static_cast<std::uint32_t>(static_cast<std::int32_t>(y + height * row));
++        call.gpr[7] = 0;
++        call.gpr[8] = 0;
++        rt.call(call, *region::mh_member_list_row);
++        m.store32(*region::mh_peer_table_ptr, table);
++        m.store8(fake + 0xEE3, saved_count);
++        m.store8(entry + 0xBE, saved_be);
++        m.store8(entry + 0xBF, saved_bf);
++        ++row;
++    }
++}
++
+ // The label loop goes past the game's 6 player slots (mh_label_players_bound): index 6 on are the figurants out of the
+ // slots, whose Player the loop gets here instead of getPlayer's 0.
+ void on_label_player(Runtime &rt, Context &ctx) {
+@@ -2271,6 +2321,8 @@ int main(int argc, char **argv) {
+             runtime.register_hook("mh_players_modified", &on_players_modified);
+             runtime.register_hook("mh_players_hair_moved", &on_players_hair_moved);
+             runtime.register_hook("mh_players_deleting", &on_players_deleting);
++            runtime.register_hook("mh_label_member_rows", &on_member_rows);
++            runtime.register_hook("mh_label_members_done", &on_members_done);
+             if (g_hall_hub) {
+                 runtime.set_adhoc_visible_peers(3);
+                 runtime.set_adhoc_send_observer(&on_game_datagram_sent);
+diff --git a/games/mhfu/regions/ULES01213/symbols.toml b/games/mhfu/regions/ULES01213/symbols.toml
+index db71ade..c0865d7 100644
+--- a/games/mhfu/regions/ULES01213/symbols.toml
++++ b/games/mhfu/regions/ULES01213/symbols.toml
+@@ -53,6 +53,7 @@ mh_lobby_remote_moved = 0x09AB0928 # (player, message): a remote hunter's positi
+ mh_player_modify = 0x088D2894 # (player) Player::player_modify: the model's pose and place from the Player, each frame
+ mh_player_move_hair = 0x088D2E04 # (player) Player::yure_move_hair
+ mh_player_delete         = 0x088DBA0C # PlayerManager::deletePlayer(manager, slot): clears its model and weapon, removes it from the object list, frees it
++mh_member_list_row       = 0x0883B53C # (cockpit, x, y, peer index, 0): draws a member list row from the peer table entry
+ mh_box_menu_texts_village = 0x09B05058 # lobby_task: the box menu's text ids (u16 x 6) at home
+ mh_kitchen_ptr = 0x09CFB898 # game_sub: the Felyne Kitchen object (its meal menu at +0x70), set in the hall too
+ mh_meal_menu_open = 0x09C1CAF0 # (kitchen) the meal menu starts: Meal A, Meal B, Today's Meals, the price
+@@ -270,6 +271,8 @@ mh_players_hair_moved       = "executable 0x088DB410 call"     # PlayerManager::
+ mh_players_deleting         = "executable 0x088DBB5C call"     # PlayerManager::deleteAllPlayers entry (a0 the manager), before it deletes slots 0-5, as when the hall is left
+ mh_label_peer_index         = "executable 0x0883B498 call"     # (cockpit, pl_id): the peer index of the lobby slot's MAC, -1 skips the label
+ mh_label_name_ready         = "executable 0x08835660 call"     # a label's name (s3, UTF-16) and weapon type (s7) are set, s1 the hunter
++mh_label_member_rows        = "executable 0x08837B64 call"     # the cockpit's member list: a2 its rows (the peer count at +0xEE3), before the frame is sized
++mh_label_members_done       = "executable 0x08837C88 call"     # the member list's rows are drawn (s3 the cockpit, s2 the next row; sp+0x30 x, +0x32 y, +0x34 row height)
+ mh_model_slots_copy         = "executable 0x08867058 call"     # ObjManager slot copy entry (a1 to, a2 from, a3 mode)
+ mh_hall_seat_update         = "lobby_task.ovl 0x09AAC0A4 call" # a hunter seated at a hall table, each frame (s1 the Player)
+ mh_hall_guide_stand_up      = "executable 0x08836C78 call"     # the action guide has printed Stand Up (s3 the Player, s4 the cockpit)
+diff --git a/games/mhfu/tests/test_region_maps.cpp b/games/mhfu/tests/test_region_maps.cpp
+index ffb85f3..898065a 100644
+--- a/games/mhfu/tests/test_region_maps.cpp
++++ b/games/mhfu/tests/test_region_maps.cpp
+@@ -122,7 +122,7 @@ void check_release(const std::string &disc_id, const std::vector<std::string> &o
+     MHF_CHECK(entries.contains("mh_pad_pressed"));
+     MHF_CHECK(pad_updated == (entries.contains("mh_pad_pressed") && entries.at("mh_pad_pressed").has_value()));
+     MHF_CHECK(smithy_patches.size() == 9);
+-    MHF_CHECK(hall_patches.empty() || hall_patches.size() == 25); // all of them, or none for a release not mapped yet
++    MHF_CHECK(hall_patches.empty() || hall_patches.size() == 27); // all of them, or none for a release not mapped yet
+     MHF_CHECK(camera_patches == (camera_mapped ? std::set<std::string>({"mh_camera_buttons_copied",
+                                                                         "mh_camera_tilt_preset_chosen",
+                                                                         "mh_camera_turn_buttons_test",
+-- 
+2.47.3
+

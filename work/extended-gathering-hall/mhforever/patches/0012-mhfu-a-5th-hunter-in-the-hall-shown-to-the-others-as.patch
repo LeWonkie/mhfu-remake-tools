@@ -1,0 +1,524 @@
+From 902bc01d3c23cd4740fd8dbc709c6cd4b7ebcfbd Mon Sep 17 00:00:00 2001
+From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 16:03:33 +0100
+Subject: [PATCH 12/24] mhfu: a 5th hunter in the hall, shown to the others as
+ a figurant (--hall-hub)
+
+With --hall-hub the game is shown 3 other players; any further one is hidden
+from the game and shown in model slot 5 as a figurant. Each game program sends
+its hunter's appearance and position (with the lobby action) as MHFX messages;
+the receiver queues the figurant's arrival with that appearance, replays the
+game's own hall position handler (0x09AB0928) so the lobby walks and animates
+it, and gives its name label the figurant's name and weapon.
+
+Runtime: game program messages now leave on any send or receive of the game's
+socket (a hall player standing still sends nothing), and a receive takes all
+messages and hidden players' datagrams at once, so they never queue behind the
+game's own.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ games/mhfu/host/main.cpp                      | 207 +++++++++++++++++-
+ games/mhfu/regions/ULES01213/symbols.toml     |   2 +
+ games/mhfu/tests/test_region_maps.cpp         |   2 +-
+ .../psp/runtime/include/mhf/psp/runtime.hpp   |  10 +-
+ platforms/psp/runtime/src/hle_net.cpp         |  34 ++-
+ platforms/psp/runtime/src/hle_net.hpp         |   7 +
+ platforms/psp/runtime/src/hle_net_sockets.cpp |  50 +++--
+ 7 files changed, 290 insertions(+), 22 deletions(-)
+
+diff --git a/games/mhfu/host/main.cpp b/games/mhfu/host/main.cpp
+index 565635e..6c8bf5f 100644
+--- a/games/mhfu/host/main.cpp
++++ b/games/mhfu/host/main.cpp
+@@ -334,6 +334,9 @@ std::uint32_t clone_slot() {
+     return slot;
+ }
+ std::uint32_t g_clone_block = 0;
++constexpr std::uint32_t kFigurantSlot = 5;
++bool g_hall_hub = false;          // --hall-hub: players beyond the game's 3 others are shown as figurants
++std::uint32_t g_figurant_entry = 0; // a peer entry (0xC8 bytes) the figurant's arrival reads, in the user partition
+ // Each player slot also has 0x1A800 bytes of VRAM (ObjManager::getPlayerFixVram: base + slot * 0x1A800), which the lobby
+ // sets up for slots 0-3 only: slot 4's would be the hall's other models, whose display lists then break. Slots 4 and 5
+ // get theirs in main memory instead, which the GE draws from as well.
+@@ -393,6 +396,7 @@ void on_lobby_model_memory_set(Runtime &rt, Context &) {
+ 
+ // Before getPlayerFixVram returns v1 + v0 (in the jr's delay slot): a1 is slot * 0x1A800, v1 the lobby's VRAM base + a1.
+ void hub_log(const char *format, ...);
++std::string mac_text(const std::array<std::uint8_t, 6> &mac);
+ 
+ // The remote hunter the clone copies: MHF_HALL_CLONE_SOURCE, slot 1 by default.
+ std::uint32_t clone_source_slot() {
+@@ -406,11 +410,195 @@ std::uint32_t clone_source_slot() {
+ // The cockpit's name label finds a hunter's name from its slot's MAC (4 lobby slots): the clone takes its source's.
+ void on_label_peer_index(Runtime &, Context &ctx) {
+     if (clone_test() && ctx.gpr[5] == clone_slot()) ctx.gpr[5] = clone_source_slot();
++    if (g_hall_hub && ctx.gpr[5] == kFigurantSlot) ctx.gpr[5] = 1;
++}
++
++
++// --hall-hub. The game has 3 other players' slots; the runtime shows it only the first 3 other players of the group
++// (Runtime::set_adhoc_visible_peers) and the others are hidden from it. Each game program sends its own appearance (the
++// payload of the 0xCE block the game sends once, on arrival: 'A') and position ('P') as its own messages; a hidden
++// player's are shown as a figurant: a hunter in player slot 5 (4 is the equipment staging slot) that arrives with that
++// appearance, is moved by the lobby like a remote hunter from the target set here, and leaves after 5 s of silence.
++constexpr std::uint8_t kMessageAppearance = 'A', kMessagePosition = 'P';
++constexpr std::size_t kAppearancePayload = 0xCE - 0x18; // after the game's 24-byte header: name at +0x02, block at +0x16
++struct Figurant {
++    std::array<std::uint8_t, 6> mac{};
++    std::vector<std::uint8_t> appearance; // kAppearancePayload bytes
++    float x = 0, y = 0, z = 0;
++    std::uint16_t heading = 0;
++    bool have_position = false, fresh_position = false, queued = false, placed = false;
++    std::uint64_t last_heard_us = 0;
++    std::uint32_t positions_heard = 0;
++    std::uint8_t action_group = 0, action_sub = 0, run_flag = 0;
++};
++std::optional<Figurant> g_figurant;
++std::vector<std::uint8_t> g_own_appearance;
++
++void on_game_datagram_sent(Runtime &, std::span<const std::uint8_t> datagram) {
++    if (datagram.size() == 0xCE && datagram[6] == 0x62 && datagram[7] == 0x01) {
++        g_own_appearance.assign(datagram.begin() + 0x18, datagram.end());
++    }
++}
++
++std::vector<std::uint8_t> hub_message(std::uint8_t type, std::size_t size) {
++    std::vector<std::uint8_t> message(8 + size, 0);
++    std::copy(Runtime::kAdhocMessageMagic.begin(), Runtime::kAdhocMessageMagic.end(), message.begin());
++    message[4] = type;
++    message[5] = 1;
++    return message;
++}
++
++void on_hub_message(Runtime &rt, const std::array<std::uint8_t, 6> &source, std::span<const std::uint8_t> message) {
++    if (!rt.adhoc_peer_hidden(source)) return; // a player the game shows: the game has its own data
++    if (g_figurant && g_figurant->mac != source) return; // one figurant (slot 5) for now
++    if (!g_figurant) {
++        g_figurant.emplace();
++        g_figurant->mac = source;
++        hub_log("[hub] figurant %s heard\n", mac_text(source).c_str());
++    }
++    Figurant &f = *g_figurant;
++    f.last_heard_us = rt.now_us();
++    if (message[4] == kMessageAppearance && message.size() >= 8 + kAppearancePayload) {
++        f.appearance.assign(message.begin() + 8, message.begin() + 8 + kAppearancePayload);
++    } else if (message[4] == kMessagePosition && message.size() >= 8 + 16) {
++        std::memcpy(&f.x, message.data() + 8, 4);
++        std::memcpy(&f.y, message.data() + 12, 4);
++        std::memcpy(&f.z, message.data() + 16, 4);
++        std::memcpy(&f.heading, message.data() + 20, 2);
++        if (message.size() >= 8 + 20) {
++            f.action_group = message[24];
++            f.action_sub = message[25];
++            f.run_flag = message[26];
++        }
++        f.have_position = f.fresh_position = true;
++        ++f.positions_heard;
++    }
++}
++
++void store_float(psprecomp::GuestMemory &m, std::uint32_t at, float v) {
++    std::uint32_t w;
++    std::memcpy(&w, &v, 4);
++    m.store32(at, w);
++}
++
++float load_float(psprecomp::GuestMemory &m, std::uint32_t at) {
++    const std::uint32_t w = m.load32(at);
++    float v;
++    std::memcpy(&v, &w, 4);
++    return v;
++}
++
++// Each frame (PlayerManager::draw) while the lobby exists.
++void hub_frame(Runtime &rt, Context &ctx) {
++    psprecomp::GuestMemory &m = rt.memory();
++    const std::uint32_t queue = m.load32(*region::mh_lobby_player_queue_ptr);
++    const std::uint32_t manager = m.load32(*region::mh_player_manager);
++    const std::uint32_t game = m.load32(*region::mh_game_sys_ptr);
++    if (queue == 0 || manager == 0 || game == 0 || !m.contains(manager + 12, 24)) return;
++    static std::uint32_t frame = 0;
++    ++frame;
++    // This player, for the hidden others.
++    const std::uint32_t self = m.load32(manager + 12 + m.load8(game + 0x28) * 4u);
++    if (self != 0 && m.contains(self, 0x240) && frame % 4 == 0) {
++        std::vector<std::uint8_t> p = hub_message(kMessagePosition, 20);
++        for (std::uint32_t b = 0; b < 12; ++b) p[8 + b] = m.load8(self + 0x40 + b); // the local hunter moves at +0x40
++        const std::uint16_t heading = static_cast<std::uint16_t>(m.load32(self + 0x1F4));
++        std::memcpy(p.data() + 20, &heading, 2);
++        p[24] = m.load8(self + 0x298); // the lobby action (group, sub) and the flag a hall position message carries
++        p[25] = m.load8(self + 0x299);
++        p[26] = static_cast<std::uint8_t>(m.load32(self + 0x10F8) & 1);
++        rt.send_adhoc_message(std::move(p));
++    }
++    if (!g_own_appearance.empty() && frame % 60 == 0) {
++        std::vector<std::uint8_t> a = hub_message(kMessageAppearance, kAppearancePayload);
++        std::copy(g_own_appearance.begin(), g_own_appearance.end(), a.begin() + 8);
++        rt.send_adhoc_message(std::move(a));
++    }
++    if (!g_figurant) return;
++    Figurant &f = *g_figurant;
++    const std::uint32_t player = m.load32(manager + 12 + kFigurantSlot * 4);
++    const bool silent = rt.now_us() - f.last_heard_us > 5'000'000u;
++    if (silent || !rt.adhoc_peer_hidden(f.mac)) { // gone, or now one of the players the game shows itself
++        if (f.queued && player != 0) {
++            Context call = ctx;
++            call.gpr[4] = queue;
++            call.gpr[5] = kFigurantSlot;
++            rt.call(call, *region::mh_lobby_player_leave);
++        }
++        hub_log("[hub] figurant %s leaves (%s)\n", mac_text(f.mac).c_str(), silent ? "silent" : "now shown by the game");
++        g_figurant.reset();
++        return;
++    }
++    if (!f.queued) {
++        if (f.appearance.empty() || !f.have_position || player != 0 || g_figurant_entry == 0 || g_clone_block == 0) return;
++        for (std::uint32_t b = 0; b < 0xC8; ++b) m.store8(g_figurant_entry + b, 0);
++        for (std::uint32_t b = 0; b < 6; ++b) m.store8(g_figurant_entry + b, f.mac[b]);
++        for (std::uint32_t b = 0; b < 0x12; ++b) m.store8(g_figurant_entry + 0x08 + b, f.appearance[0x02 + b]);
++        for (std::uint32_t b = 0; b < 0x9F && 0x16 + b < f.appearance.size(); ++b) {
++            m.store8(g_figurant_entry + 0x20 + b, f.appearance[0x16 + b]);
++        }
++        Context call = ctx;
++        call.gpr[4] = queue;
++        call.gpr[5] = kFigurantSlot;
++        call.gpr[6] = g_figurant_entry + 0x20;
++        rt.call(call, *region::mh_lobby_player_arrive);
++        f.queued = true;
++        hub_log("[hub] figurant %s arrives in slot %u\n", mac_text(f.mac).c_str(), kFigurantSlot);
++        return;
++    }
++    if (player == 0 || !m.contains(player, 0x6A0)) return;
++    // Shown at full fade (the lobby fades in slots 1-3 only), and moved like a remote hunter: target at +0x650, state
++    // at +0x684 (1 standing, 2 moving), heading at +0x320; put at the target once, as it is created outside the room.
++    m.store32(player + 4, m.load32(player + 4) & ~4u);
++    m.store8(player + 0x230, std::uint8_t{0xFF});
++    const float px = load_float(m, player + 0x200), pz = load_float(m, player + 0x208);
++    if (!f.placed || (px - f.x) * (px - f.x) + (pz - f.z) * (pz - f.z) > 800.0f * 800.0f) {
++        for (const std::uint32_t field : {0x200u, 0x210u}) {
++            store_float(m, player + field, f.x);
++            store_float(m, player + field + 4, f.y);
++            store_float(m, player + field + 8, f.z);
++        }
++        f.placed = true;
++    }
++    if (f.fresh_position) {
++        // As the game's own hall position message: the handler sets the target and heading, the velocity to get there
++        // (0x088D64E0) and the action; the lobby's remote move (0x09AAE308) then walks the hunter and animates it.
++        const std::uint32_t message = g_figurant_entry + 0xD0;
++        for (std::uint32_t b = 0; b < 0x20; ++b) m.store8(message + b, 0);
++        store_float(m, message + 0x0C, f.x);
++        store_float(m, message + 0x10, f.z);
++        m.store16(message + 0x14, f.heading);
++        m.store8(message + 0x17, f.action_group);
++        m.store8(message + 0x18, f.action_sub);
++        m.store8(message + 0x19, f.run_flag);
++        Context call = ctx;
++        call.gpr[4] = player;
++        call.gpr[5] = message;
++        rt.call(call, *region::mh_lobby_remote_moved);
++        f.fresh_position = false;
++    }
++    static std::uint32_t logged = 0;
++    if (++logged % 900 == 0)
++        hub_log("[hub] figurant at (%.0f, %.0f), target (%.0f, %.0f), state %u, flags %X, +0x280 %02X, action %02X/%02X, heard %u\n",
++                load_float(m, player + 0x200), load_float(m, player + 0x208), f.x, f.z, m.load16(player + 0x684),
++                m.load32(player + 4), m.load8(player + 0x280), m.load8(player + 0x298), m.load8(player + 0x299), f.positions_heard);
++}
++
++// The figurant's name label: the cockpit looks the name up in the game's peer table, where a figurant is not; the
++// lookup is given slot 1 (so the label is drawn) and the name and weapon type are then the figurant's own entry's.
++void on_label_name_ready(Runtime &rt, Context &ctx) {
++    if (!g_hall_hub || !g_figurant || !g_figurant->queued) return;
++    psprecomp::GuestMemory &m = rt.memory();
++    const std::uint32_t player = ctx.gpr[17];
++    if (player == 0 || !m.contains(player + 0x1E6, 2) || m.load16(player + 0x1E6) != kFigurantSlot) return;
++    ctx.gpr[19] = g_figurant_entry + 0x08;
++    ctx.gpr[23] = m.load8(g_figurant_entry + 0x88);
+ }
+ 
+ // Clone test: the lobby fades in and shows only the hunters of slots 1-3 (SKIP_DRAW, drawFlags bit 4, stays set on others).
+ // Right before PlayerManager::draw queues the player list, the clone is shown at full fade.
+-void on_player_draw(Runtime &rt, Context &) {
++void on_player_draw(Runtime &rt, Context &ctx) {
++    if (g_hall_hub) hub_frame(rt, ctx);
+     if (!clone_test()) return;
+     psprecomp::GuestMemory &m = rt.memory();
+     const std::uint32_t manager = m.load32(*region::mh_player_manager);
+@@ -480,7 +668,10 @@ void reserve_staging_block(Runtime &rt) {
+                  free_before);
+     if (const auto block = rt.allocate_user_block("player slots 4-5 fixed VRAM", 2 * kPlayerFixVramSize)) g_extra_fix_vram = *block;
+     std::fprintf(stderr, "[hall-equipment] slots 4-5 VRAM part at 0x%08X\n", g_extra_fix_vram);
+-    if (clone_test() && clone_slot() == 5) {
++    if (g_hall_hub) {
++        if (const auto block = rt.allocate_user_block("hall hub figurant entry", 0x100)) g_figurant_entry = *block;
++    }
++    if ((clone_test() && clone_slot() == 5) || g_hall_hub) {
+         if (const auto block = rt.allocate_user_block("hub research clone slot", kStagingBlockSize)) g_clone_block = *block;
+         std::fprintf(stderr, "[hub] clone slot 5 memory at 0x%08X (0x%X free after)\n", g_clone_block, rt.user_free());
+     }
+@@ -538,6 +729,10 @@ std::uint32_t find_peer(psprecomp::GuestMemory &m, const std::array<std::uint8_t
+ 
+ void on_adhoc_message(Runtime &rt, const std::array<std::uint8_t, 6> &source, std::span<const std::uint8_t> message) {
+     if constexpr (kHallAppearanceMapped) {
++        if (message.size() >= 8 && (message[4] == kMessageAppearance || message[4] == kMessagePosition)) {
++            if (g_hall_hub) on_hub_message(rt, source, message);
++            return;
++        }
+         if (message.size() < kEquipmentMessageSize || message[4] != kMessageEquipment || message[5] != kMessageVersion) return;
+         psprecomp::GuestMemory &m = rt.memory();
+         const std::uint32_t entry = find_peer(m, source);
+@@ -1744,6 +1939,7 @@ int main(int argc, char **argv) {
+         else if (a == "--true-weapon-values") true_weapon_values = true; // enhancement, off by default
+         else if (a == "--fast-supply-box") fast_supply_box = true; // enhancement, off by default
+         else if (a == "--hall-change-equipment") hall_change_equipment = true; // research, off by default
++        else if (a == "--hall-hub") hall_change_equipment = g_hall_hub = true; // research: a 5th player as a figurant
+         else if (a == "--hall-felyne-meal") hall_felyne_meal = true;           // research, off by default
+         else if (a == "--smithy-browse") smithy_browse = true; // enhancement, off by default
+         else if (a == "--smithy-layout") smithy_layout = true; // enhancement, off by default; needs --smithy-browse
+@@ -1847,7 +2043,12 @@ int main(int argc, char **argv) {
+             runtime.register_hook("mh_player_fix_vram_end", &on_player_fix_vram_end);
+             runtime.register_hook("mh_player_draw", &on_player_draw);
+             runtime.register_hook("mh_label_peer_index", &on_label_peer_index);
+-            if (clone_test()) runtime.enable_patch("mh_label_players_bound");
++            if (clone_test() || g_hall_hub) runtime.enable_patch("mh_label_players_bound");
++            runtime.register_hook("mh_label_name_ready", &on_label_name_ready);
++            if (g_hall_hub) {
++                runtime.set_adhoc_visible_peers(3);
++                runtime.set_adhoc_send_observer(&on_game_datagram_sent);
++            }
+             if constexpr (kHallAppearanceMapped) {
+                 runtime.set_adhoc_message_handler(&on_adhoc_message);
+                 runtime.register_hook("mh_lobby_peers_update", &on_lobby_peers_update);
+diff --git a/games/mhfu/regions/ULES01213/symbols.toml b/games/mhfu/regions/ULES01213/symbols.toml
+index 03da099..9c6d9a5 100644
+--- a/games/mhfu/regions/ULES01213/symbols.toml
++++ b/games/mhfu/regions/ULES01213/symbols.toml
+@@ -49,6 +49,7 @@ mh_peer_table_ptr = 0x09A0B544 # the hall's peers: count (s8) at +0xEE3, 0xC8-by
+ mh_lobby_player_queue_ptr = 0x09B23690 # lobby_task's queue of player arrivals, departures and equipment swaps
+ mh_lobby_player_leave = 0x09A7CB38 # (queue, slot): queue a departure
+ mh_lobby_player_arrive = 0x09A7C9B8 # (queue, slot, peer entry + 0x20): queue an arrival
++mh_lobby_remote_moved = 0x09AB0928 # (player, message): a remote hunter's position message (x +0xC, z +0x10, heading +0x14, action +0x17/+0x18, flag +0x19)
+ mh_box_menu_texts_village = 0x09B05058 # lobby_task: the box menu's text ids (u16 x 6) at home
+ mh_kitchen_ptr = 0x09CFB898 # game_sub: the Felyne Kitchen object (its meal menu at +0x70), set in the hall too
+ mh_meal_menu_open = 0x09C1CAF0 # (kitchen) the meal menu starts: Meal A, Meal B, Today's Meals, the price
+@@ -261,6 +262,7 @@ mh_player_fix_vram_end      = "executable 0x08866BCC call"     # ObjManager::get
+ mh_player_draw              = "executable 0x088DB0A0 call"     # PlayerManager::draw (a0): queues the PLAYER object list, skipping those with SKIP_DRAW
+ mh_label_players_bound      = "executable 0x08835F24 immediate 6"  # the cockpit's name labels: loop over PlayerManager slots 0-3 (slti 4)
+ mh_label_peer_index         = "executable 0x0883B498 call"     # (cockpit, pl_id): the peer index of the lobby slot's MAC, -1 skips the label
++mh_label_name_ready         = "executable 0x08835660 call"     # a label's name (s3, UTF-16) and weapon type (s7) are set, s1 the hunter
+ mh_model_slots_copy         = "executable 0x08867058 call"     # ObjManager slot copy entry (a1 to, a2 from, a3 mode)
+ mh_hall_seat_update         = "lobby_task.ovl 0x09AAC0A4 call" # a hunter seated at a hall table, each frame (s1 the Player)
+ mh_hall_guide_stand_up      = "executable 0x08836C78 call"     # the action guide has printed Stand Up (s3 the Player, s4 the cockpit)
+diff --git a/games/mhfu/tests/test_region_maps.cpp b/games/mhfu/tests/test_region_maps.cpp
+index 0cce7e0..427a8a1 100644
+--- a/games/mhfu/tests/test_region_maps.cpp
++++ b/games/mhfu/tests/test_region_maps.cpp
+@@ -121,7 +121,7 @@ void check_release(const std::string &disc_id, const std::vector<std::string> &o
+     MHF_CHECK(entries.contains("mh_pad_pressed"));
+     MHF_CHECK(pad_updated == (entries.contains("mh_pad_pressed") && entries.at("mh_pad_pressed").has_value()));
+     MHF_CHECK(smithy_patches.size() == 9);
+-    MHF_CHECK(hall_patches.empty() || hall_patches.size() == 20); // all of them, or none for a release not mapped yet
++    MHF_CHECK(hall_patches.empty() || hall_patches.size() == 21); // all of them, or none for a release not mapped yet
+     MHF_CHECK(camera_patches == (camera_mapped ? std::set<std::string>({"mh_camera_buttons_copied",
+                                                                         "mh_camera_tilt_preset_chosen",
+                                                                         "mh_camera_turn_buttons_test",
+diff --git a/platforms/psp/runtime/include/mhf/psp/runtime.hpp b/platforms/psp/runtime/include/mhf/psp/runtime.hpp
+index ca0654d..47102a7 100644
+--- a/platforms/psp/runtime/include/mhf/psp/runtime.hpp
++++ b/platforms/psp/runtime/include/mhf/psp/runtime.hpp
+@@ -208,11 +208,19 @@ public:
+     void set_adhoc_server(std::string_view server);
+     // Messages between game programs (not the game's own), on the game's datagram socket: they start with
+     // kAdhocMessageMagic, which no datagram of the game does. send_adhoc_message queues one for every player of the group,
+-    // sent with the game's next datagram; a received one goes to the handler and never to the game.
++    // sent on the game's next datagram send or receive (the newest 64 are kept); a received one goes to the handler and never to the game.
+     using AdhocMessageHandler = void (*)(Runtime &, const std::array<std::uint8_t, 6> &source, std::span<const std::uint8_t> message);
+     static constexpr std::array<std::uint8_t, 4> kAdhocMessageMagic{'M', 'H', 'F', 'X'};
+     void set_adhoc_message_handler(AdhocMessageHandler handler);
+     void send_adhoc_message(std::vector<std::uint8_t> message);
++    // A hall for more players than the game has slots: the game sees only the first `count` other players of the group
++    // (their datagrams, its peer list, its broadcasts); the others are "hidden", and only the game program's messages
++    // reach them. 0: every player is shown. adhoc_peer_hidden() says whether a player of the group is one of those.
++    void set_adhoc_visible_peers(std::size_t count);
++    // Sees each datagram the game sends (before it goes out), e.g. to keep a copy of one the game sends only once.
++    using AdhocSendObserver = void (*)(Runtime &, std::span<const std::uint8_t> datagram);
++    void set_adhoc_send_observer(AdhocSendObserver observer);
++    [[nodiscard]] bool adhoc_peer_hidden(const std::array<std::uint8_t, 6> &mac);
+     [[nodiscard]] std::string adhoc_server();
+     [[nodiscard]] bool adhoc_server_pending();
+     // Prints the PSP threads and what they wait for to stderr (debugging hangs).
+diff --git a/platforms/psp/runtime/src/hle_net.cpp b/platforms/psp/runtime/src/hle_net.cpp
+index a1e7a64..9dc866d 100644
+--- a/platforms/psp/runtime/src/hle_net.cpp
++++ b/platforms/psp/runtime/src/hle_net.cpp
+@@ -198,6 +198,23 @@ void AdhocctlDisconnect(Runtime &rt, Context &ctx) {
+     NET_TRACE("sceNetAdhocctlDisconnect");
+     ret(ctx, net(rt).adhocctl->disconnect());
+ }
++} // namespace
++
++bool NetState::peer_visible(const adhoc::Mac &mac) const {
++    if (visible_peers == 0) return true;
++    const auto &peers = adhocctl->peers();
++    for (std::size_t i = 0; i < peers.size(); ++i) {
++        if (peers[i].mac == mac) return i < visible_peers;
++    }
++    return true; // not (yet) a member: left to the game, as before
++}
++
++std::size_t NetState::game_peer_count() const {
++    const std::size_t all = adhocctl->peers().size();
++    return visible_peers == 0 ? all : std::min(all, visible_peers);
++}
++
++namespace {
+ void AdhocctlScan(Runtime &rt, Context &ctx) {
+     NET_TRACE("sceNetAdhocctlScan");
+     ret(ctx, net(rt).adhocctl->scan());
+@@ -246,7 +263,7 @@ void AdhocctlGetPeerList(Runtime &rt, Context &ctx) {
+     if (size_address == 0) return ret(ctx, kErrorInvalidArg);
+     auto &m = rt.memory();
+     const auto &peers = c.peers();
+-    const std::uint32_t available = static_cast<std::uint32_t>(peers.size());
++    const std::uint32_t available = static_cast<std::uint32_t>(net(rt).game_peer_count());
+     if (buffer == 0) {
+         m.store32(size_address, available * kPeerInfoSize);
+         return ret(ctx, 0);
+@@ -408,8 +425,21 @@ std::string Runtime::adhoc_room() { return hle::net_state(*this).room; }
+ 
+ void Runtime::set_adhoc_message_handler(AdhocMessageHandler handler) { hle::net_state(*this).host_handler = handler; }
+ 
++void Runtime::set_adhoc_visible_peers(std::size_t count) { hle::net_state(*this).visible_peers = count; }
++
++void Runtime::set_adhoc_send_observer(AdhocSendObserver observer) { hle::net_state(*this).send_observer = observer; }
++
++bool Runtime::adhoc_peer_hidden(const std::array<std::uint8_t, 6> &mac) {
++    const hle::NetState &s = hle::net_state(*this);
++    const auto &peers = s.adhocctl->peers();
++    const bool member = std::any_of(peers.begin(), peers.end(), [&](const adhoc::Peer &p) { return p.mac == mac; });
++    return member && !s.peer_visible(mac);
++}
++
+ void Runtime::send_adhoc_message(std::vector<std::uint8_t> message) {
+-    hle::net_state(*this).host_outbox.push_back(std::move(message));
++    auto &outbox = hle::net_state(*this).host_outbox;
++    if (outbox.size() >= 64) outbox.erase(outbox.begin()); // nothing sends: keep the newest
++    outbox.push_back(std::move(message));
+ }
+ 
+ void Runtime::set_adhoc_server(std::string_view server) {
+diff --git a/platforms/psp/runtime/src/hle_net.hpp b/platforms/psp/runtime/src/hle_net.hpp
+index 34363c3..d019bca 100644
+--- a/platforms/psp/runtime/src/hle_net.hpp
++++ b/platforms/psp/runtime/src/hle_net.hpp
+@@ -46,7 +46,14 @@ struct NetState {
+     adhoc::Mac mac{};
+     // Runtime::send_adhoc_message: waiting for the game's next datagram, which says the socket and port to use.
+     std::vector<std::vector<std::uint8_t>> host_outbox;
++    int host_socket = -1;          // the socket and port of the game's last send, where host_outbox goes
++    std::uint16_t host_port = 0;
+     Runtime::AdhocMessageHandler host_handler = nullptr;
++    Runtime::AdhocSendObserver send_observer = nullptr;
++    std::size_t visible_peers = 0; // Runtime::set_adhoc_visible_peers: 0 shows every player to the game
++    // Whether the game sees this player of the group: one of the first `visible_peers` to have joined.
++    [[nodiscard]] bool peer_visible(const adhoc::Mac &mac) const;
++    [[nodiscard]] std::size_t game_peer_count() const;
+     std::int32_t discover_status = kDiscoverNone;
+     std::uint32_t discover_params = 0;
+     bool discover_stopping = false;
+diff --git a/platforms/psp/runtime/src/hle_net_sockets.cpp b/platforms/psp/runtime/src/hle_net_sockets.cpp
+index ff91969..5b07f3d 100644
+--- a/platforms/psp/runtime/src/hle_net_sockets.cpp
++++ b/platforms/psp/runtime/src/hle_net_sockets.cpp
+@@ -132,6 +132,19 @@ void PdpDelete(Runtime &rt, Context &ctx) {
+     ret(ctx, s.sockets->pdp_delete(sarg(ctx, 0)));
+ }
+ 
++// The game program's own messages (Runtime::send_adhoc_message) go out on the socket and port of the game's last send,
++// to every player; they leave on the game's next send or receive, as a hall player who stands still sends nothing.
++void flush_host_outbox(NetState &s) {
++    if (s.host_outbox.empty() || s.host_socket < 0) return;
++    for (const auto &message : s.host_outbox) {
++        for (const ad::Peer &peer : s.adhocctl->peers()) {
++            (void)s.sockets->pdp_send(s.host_socket, peer.mac, s.host_port, message.data(), static_cast<std::uint32_t>(message.size()));
++        }
++    }
++    NET_TRACE("sent %zu game program message(s) to %zu player(s)", s.host_outbox.size(), s.adhocctl->peers().size());
++    s.host_outbox.clear();
++}
++
+ // sceNetAdhocPdpSend(id, destination mac, port, data, length, timeout, flag): to everyone of the group when the MAC is the
+ // broadcast one.
+ void PdpSend(Runtime &rt, Context &ctx) {
+@@ -152,9 +165,12 @@ void PdpSend(Runtime &rt, Context &ctx) {
+     std::vector<std::uint8_t> data(static_cast<std::size_t>(length));
+     if (!data.empty()) rt.memory().copy_out(data_address, data);
+ 
++    if (s.send_observer != nullptr) s.send_observer(rt, std::span<const std::uint8_t>(data.data(), data.size()));
+     std::vector<ad::Mac> targets;
+     if (is_broadcast(destination)) {
+-        for (const ad::Peer &peer : s.adhocctl->peers()) targets.push_back(peer.mac);
++        for (const ad::Peer &peer : s.adhocctl->peers()) {
++            if (s.peer_visible(peer.mac)) targets.push_back(peer.mac); // a hidden player hears only the game program
++        }
+     } else {
+         targets.push_back(destination);
+     }
+@@ -170,16 +186,9 @@ void PdpSend(Runtime &rt, Context &ctx) {
+             return ret(ctx, result);
+         }
+     }
+-    // The game program's own messages (Runtime::send_adhoc_message) go out on the socket and port of the game's broadcasts.
+-    if (is_broadcast(destination) && !s.host_outbox.empty()) {
+-        for (const auto &message : s.host_outbox) {
+-            for (const ad::Peer &peer : s.adhocctl->peers()) {
+-                (void)s.sockets->pdp_send(id, peer.mac, port, message.data(), static_cast<std::uint32_t>(message.size()));
+-            }
+-        }
+-        NET_TRACE("sent %zu game program message(s) to %zu player(s)", s.host_outbox.size(), s.adhocctl->peers().size());
+-        s.host_outbox.clear();
+-    }
++    s.host_socket = id;
++    s.host_port = port;
++    flush_host_outbox(s);
+     ret(ctx, 0);
+ }
+ 
+@@ -195,6 +204,7 @@ void PdpRecv(Runtime &rt, Context &ctx) {
+     if (mac_address == 0 || port_address == 0 || buffer_address == 0 || length_address == 0) return ret(ctx, se::kInvalidArg);
+     const std::int32_t room = static_cast<std::int32_t>(rt.memory().load32(length_address));
+     if (room < 0) return ret(ctx, se::kInvalidArg);
++    if (id == s.host_socket) flush_host_outbox(s);
+     std::vector<std::uint8_t> buffer(std::min<std::size_t>(static_cast<std::size_t>(room), kPdpMax));
+     std::uint32_t length = static_cast<std::uint32_t>(buffer.size());
+     ad::Mac source{};
+@@ -205,10 +215,20 @@ void PdpRecv(Runtime &rt, Context &ctx) {
+     }, "sceNetAdhocPdpRecv", id);
+     s.note_datagram('r', result, length);
+     if (result == 0 && net_tracing_packets()) net_trace_packet("recv", static_cast<double>(rt.now_us()) / 1e6, id, buffer.data(), length);
+-    if (result == 0 && s.host_handler != nullptr && length >= Runtime::kAdhocMessageMagic.size() &&
+-        std::equal(Runtime::kAdhocMessageMagic.begin(), Runtime::kAdhocMessageMagic.end(), buffer.begin())) {
+-        s.host_handler(rt, source, std::span<const std::uint8_t>(buffer.data(), length));
+-        return ret(ctx, se::kWouldBlock); // the game program's message, not the game's: nothing for the game this time
++    // The game program's messages and a hidden player's datagrams are not the game's: they are all taken now (the game
++    // reads one datagram a call, and these would pile up behind its own), and the game gets the next one of its own.
++    auto not_for_the_game = [&] {
++        if (s.host_handler != nullptr && length >= Runtime::kAdhocMessageMagic.size() &&
++            std::equal(Runtime::kAdhocMessageMagic.begin(), Runtime::kAdhocMessageMagic.end(), buffer.begin())) {
++            s.host_handler(rt, source, std::span<const std::uint8_t>(buffer.data(), length));
++            return true;
++        }
++        return !s.peer_visible(source);
++    };
++    for (int taken = 0; result == 0 && not_for_the_game(); ++taken) {
++        if (taken == 256) return ret(ctx, se::kWouldBlock);
++        length = static_cast<std::uint32_t>(buffer.size());
++        if (s.sockets->pdp_recv(id, source, port, buffer.data(), length) != 0) return ret(ctx, se::kWouldBlock);
+     }
+     if (result == 0) {
+         write_mac(rt, mac_address, source);
+-- 
+2.47.3
+

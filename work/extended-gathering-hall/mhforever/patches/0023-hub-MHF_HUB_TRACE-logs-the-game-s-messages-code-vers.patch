@@ -1,0 +1,41 @@
+From 116ec89f185aa9116e3a47525191e2779cde5406 Mon Sep 17 00:00:00 2001
+From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 21:08:09 +0100
+Subject: [PATCH 23/24] hub: MHF_HUB_TRACE logs the game's messages (code,
+ version, first bytes)
+
+Research aid for the quests across groups: each datagram the game sends but
+the transport's (family 0x60) is logged with its code and first 0x60 bytes.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ games/mhfu/host/main.cpp | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/games/mhfu/host/main.cpp b/games/mhfu/host/main.cpp
+index c94f90f..9e2cb1b 100644
+--- a/games/mhfu/host/main.cpp
++++ b/games/mhfu/host/main.cpp
+@@ -448,6 +448,19 @@ std::vector<std::uint8_t> g_own_appearance;
+ std::uint32_t figurant_entry(const Figurant &f) { return g_figurant_entry + f.index * kFigurantEntrySize; }
+ 
+ void on_game_datagram_sent(Runtime &, std::span<const std::uint8_t> datagram) {
++    // Research (MHF_HUB_TRACE): each game message but the transport's (family 0x60), with its code and first bytes.
++    static const bool trace = std::getenv("MHF_HUB_TRACE") != nullptr;
++    if (trace && datagram.size() >= 24 && datagram[6] != 0x60) {
++        std::string head;
++        char hex[4];
++        for (std::size_t i = 0; i < datagram.size() && i < 0x60; ++i) {
++            std::snprintf(hex, sizeof hex, "%02X", datagram[i]);
++            head += hex;
++            if (i % 4 == 3) head += ' ';
++        }
++        hub_log("[hub-trace] sent %zu bytes, code %02X/%02X v%u: %s\n", datagram.size(), datagram[6], datagram[7],
++                datagram[5], head.c_str());
++    }
+     if (datagram.size() == 0xCE && datagram[6] == 0x62 && datagram[7] == 0x01) {
+         g_own_appearance.assign(datagram.begin() + 0x18, datagram.end());
+     }
+-- 
+2.47.3
+

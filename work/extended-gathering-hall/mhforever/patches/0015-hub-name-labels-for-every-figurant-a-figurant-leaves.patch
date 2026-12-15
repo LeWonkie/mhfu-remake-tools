@@ -1,0 +1,131 @@
+From d567f68a14c14bc59ccb0402a89cc16be791d174 Mon Sep 17 00:00:00 2001
+From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 19:24:29 +0100
+Subject: [PATCH 15/24] hub: name labels for every figurant; a figurant leaves
+ the bay once its models are loaded
+
+The cockpit's label loop runs past the 6 player slots: index 6 on are the
+figurants out of the slots (mh_label_player gives the loop their Player), and
+each label shows its own figurant's name and weapon. A figurant leaves slot 5
+only once its model files are all loaded and the lobby's queue is idle.
+MHF_HUB_MAX caps the number of figurants (research).
+
+Tested on the 5th of 5 instances with 1 to 4 figurants: all shown and moving.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ games/mhfu/host/main.cpp                  | 46 ++++++++++++++++++++---
+ games/mhfu/regions/ULES01213/symbols.toml |  3 +-
+ games/mhfu/tests/test_region_maps.cpp     |  2 +-
+ 3 files changed, 43 insertions(+), 8 deletions(-)
+
+diff --git a/games/mhfu/host/main.cpp b/games/mhfu/host/main.cpp
+index ad5afa7..92d359c 100644
+--- a/games/mhfu/host/main.cpp
++++ b/games/mhfu/host/main.cpp
+@@ -465,6 +465,11 @@ void on_hub_message(Runtime &rt, const std::array<std::uint8_t, 6> &source, std:
+     if (!rt.adhoc_peer_hidden(source)) return; // a player the game shows: the game has its own data
+     auto it = std::find_if(g_figurants.begin(), g_figurants.end(), [&](const Figurant &f) { return f.mac == source; });
+     if (it == g_figurants.end()) {
++        static const std::size_t limit = [] { // research: MHF_HUB_MAX figurants at most
++            const char *v = std::getenv("MHF_HUB_MAX");
++            return v != nullptr ? static_cast<std::size_t>(std::atoi(v)) : kMaxFigurants;
++        }();
++        if (g_figurants.size() >= limit) return;
+         const auto free = std::find(g_pool_used.begin(), g_pool_used.end(), false);
+         if (free == g_pool_used.end() || g_figurant_entry == 0 || g_figurant_models == 0) return; // the pool is full
+         *free = true;
+@@ -641,7 +646,21 @@ void hub_frame(Runtime &rt, Context &ctx) {
+             if (bay_player != 0 && m.contains(bay_player, 0x6A0)) {
+                 f.player = bay_player;
+                 show_figurant(rt, ctx, f);
+-                f.settled = queue_kind == 0 ? f.settled + 1 : 0;
++                // Its model files all loaded into its memory (ObjManager resource states 3, or no file) and the queue idle.
++                const std::uint32_t objects = m.load32(*region::mh_obj_manager);
++                bool loaded = objects != 0;
++                std::string states;
++                for (std::uint32_t piece = 0; loaded && piece < kModelPieces; ++piece) {
++                    const std::uint32_t entry = kFigurantSlot * kModelPieces + piece;
++                    const std::uint16_t file = m.load16(objects + kObjResourceFiles + entry * 2);
++                    const std::uint8_t state = m.load8(objects + kObjResourceStates + entry);
++                    states += std::to_string(state);
++                    if (file != 0xFFFF && state != 3) loaded = false;
++                }
++                f.settled = queue_kind == 0 && loaded ? f.settled + 1 : 0;
++                if (frame % 30 == 0)
++                    hub_log("[hub] figurant %s loading: queue kind %u step %u, slot 5 states %s\n", mac_text(f.mac).c_str(),
++                            queue_kind, m.load32(queue + 0x420), states.c_str());
+                 if (f.settled >= 30) {
+                     m.store32(slots + kFigurantSlot * 4, 0);
+                     g_bay_owner = -1;
+@@ -692,13 +711,27 @@ void hub_frame(Runtime &rt, Context &ctx) {
+ // The figurant's name label: the cockpit looks the name up in the game's peer table, where a figurant is not; the
+ // lookup is given slot 1 (so the label is drawn) and the name and weapon type are then the figurant's own entry's.
+ void on_label_name_ready(Runtime &rt, Context &ctx) {
+-    if (!g_hall_hub || g_bay_owner < 0) return;
+-    psprecomp::GuestMemory &m = rt.memory();
++    if (!g_hall_hub) return;
+     const std::uint32_t player = ctx.gpr[17];
+-    if (player == 0 || !m.contains(player + 0x1E6, 2) || m.load16(player + 0x1E6) != kFigurantSlot) return;
+-    const std::uint32_t entry = g_figurant_entry + static_cast<std::uint32_t>(g_bay_owner) * kFigurantEntrySize;
++    const auto it = std::find_if(g_figurants.begin(), g_figurants.end(), [&](const Figurant &f) { return f.player == player; });
++    if (player == 0 || it == g_figurants.end()) return;
++    const std::uint32_t entry = figurant_entry(*it);
+     ctx.gpr[19] = entry + 0x08;
+-    ctx.gpr[23] = m.load8(entry + 0x88);
++    ctx.gpr[23] = rt.memory().load8(entry + 0x88);
++}
++
++// The label loop goes past the game's 6 player slots (mh_label_players_bound): index 6 on are the figurants out of the
++// slots, whose Player the loop gets here instead of getPlayer's 0.
++void on_label_player(Runtime &, Context &ctx) {
++    if (!g_hall_hub || ctx.gpr[18] < 6) return;
++    std::uint32_t k = ctx.gpr[18] - 6;
++    for (const Figurant &f : g_figurants) {
++        if (f.stage != FigurantStage::Live) continue;
++        if (k-- == 0) {
++            ctx.gpr[2] = f.player;
++            return;
++        }
++    }
+ }
+ 
+ // Clone test: the lobby fades in and shows only the hunters of slots 1-3 (SKIP_DRAW, drawFlags bit 4, stays set on others).
+@@ -2165,6 +2198,7 @@ int main(int argc, char **argv) {
+             runtime.register_hook("mh_label_peer_index", &on_label_peer_index);
+             if (clone_test() || g_hall_hub) runtime.enable_patch("mh_label_players_bound");
+             runtime.register_hook("mh_label_name_ready", &on_label_name_ready);
++            runtime.register_hook("mh_label_player", &on_label_player);
+             if (g_hall_hub) {
+                 runtime.set_adhoc_visible_peers(3);
+                 runtime.set_adhoc_send_observer(&on_game_datagram_sent);
+diff --git a/games/mhfu/regions/ULES01213/symbols.toml b/games/mhfu/regions/ULES01213/symbols.toml
+index 9c6d9a5..d8e2b1b 100644
+--- a/games/mhfu/regions/ULES01213/symbols.toml
++++ b/games/mhfu/regions/ULES01213/symbols.toml
+@@ -260,7 +260,8 @@ mh_equip_swap_release_slot        = "lobby_task.ovl 0x09A7E0A0 immediate 4"  # P
+ mh_lobby_model_memory_set   = "lobby_task.ovl 0x09A6C7DC call" # ObjManager::setFixMemoryMap has given slots 0-3 memory
+ mh_player_fix_vram_end      = "executable 0x08866BCC call"     # ObjManager::getPlayerFixVram(slot, piece) returns v1 + v0 (v1 the VRAM base + a1, a1 = slot * 0x1A800)
+ mh_player_draw              = "executable 0x088DB0A0 call"     # PlayerManager::draw (a0): queues the PLAYER object list, skipping those with SKIP_DRAW
+-mh_label_players_bound      = "executable 0x08835F24 immediate 6"  # the cockpit's name labels: loop over PlayerManager slots 0-3 (slti 4)
++mh_label_players_bound      = "executable 0x08835F24 immediate 22"  # the cockpit's name labels: loop over PlayerManager slots 0-3 (slti 4); 6 slots and 16 figurants
++mh_label_player             = "executable 0x088355A8 call"     # v0 the Player of label loop index s2 (PlayerManager::getPlayer, 0 past slot 5)
+ mh_label_peer_index         = "executable 0x0883B498 call"     # (cockpit, pl_id): the peer index of the lobby slot's MAC, -1 skips the label
+ mh_label_name_ready         = "executable 0x08835660 call"     # a label's name (s3, UTF-16) and weapon type (s7) are set, s1 the hunter
+ mh_model_slots_copy         = "executable 0x08867058 call"     # ObjManager slot copy entry (a1 to, a2 from, a3 mode)
+diff --git a/games/mhfu/tests/test_region_maps.cpp b/games/mhfu/tests/test_region_maps.cpp
+index 427a8a1..7544078 100644
+--- a/games/mhfu/tests/test_region_maps.cpp
++++ b/games/mhfu/tests/test_region_maps.cpp
+@@ -121,7 +121,7 @@ void check_release(const std::string &disc_id, const std::vector<std::string> &o
+     MHF_CHECK(entries.contains("mh_pad_pressed"));
+     MHF_CHECK(pad_updated == (entries.contains("mh_pad_pressed") && entries.at("mh_pad_pressed").has_value()));
+     MHF_CHECK(smithy_patches.size() == 9);
+-    MHF_CHECK(hall_patches.empty() || hall_patches.size() == 21); // all of them, or none for a release not mapped yet
++    MHF_CHECK(hall_patches.empty() || hall_patches.size() == 22); // all of them, or none for a release not mapped yet
+     MHF_CHECK(camera_patches == (camera_mapped ? std::set<std::string>({"mh_camera_buttons_copied",
+                                                                         "mh_camera_tilt_preset_chosen",
+                                                                         "mh_camera_turn_buttons_test",
+-- 
+2.47.3
+

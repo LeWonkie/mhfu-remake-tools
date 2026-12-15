@@ -1,0 +1,426 @@
+From 07262b9adeae4988fbac5def35318eb469d3b23b Mon Sep 17 00:00:00 2001
+From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 21:36:08 +0100
+Subject: [PATCH 24/24] hub: quests across groups
+
+The game shows a player the quests of its own group only: the quest board
+asks its peers (66/01, each host answers 66/02), the host takes a guest's
+request (66/03) and the quest's links are between peers. With --hall-hub:
+- a host (it sent 66/06) says its quest to the whole hall ('Q' every 2 s),
+  until it cancels (65/07) or leaves the hall;
+- at the quest board, a second guide line (Triangle) shows while a host of
+  another group has a quest; Triangle asks for the next such host;
+- the seniority message 'S' carries the quest state (hosting, in a party)
+  and that request; the groups, still by seniority, then put a requesting
+  player in its host's group, swapping it with that group's most recent
+  player that neither hosts, nor is in a party, nor is asked for. Every
+  player computes the same groups. A request lasts 60 s, or until the
+  player joins the quest (it then keeps its place until it leaves the hall).
+Tested with 5 instances: the 5th, alone, posts a quest; the 1st, alone after
+a restart, presses Triangle at the board, is swapped into the host's group,
+sees the quest on the board and joins it.
+
+Also: MHF_HUB_TRACE logs the guide's texts.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ games/mhfu/host/main.cpp                      | 138 +++++++++++++++++-
+ games/mhfu/regions/ULES01213/symbols.toml     |   2 +
+ games/mhfu/tests/test_region_maps.cpp         |   2 +-
+ .../psp/runtime/include/mhf/psp/runtime.hpp   |   5 +
+ platforms/psp/runtime/src/hle_net.cpp         |  81 +++++++++-
+ platforms/psp/runtime/src/hle_net.hpp         |   6 +
+ 6 files changed, 223 insertions(+), 11 deletions(-)
+
+diff --git a/games/mhfu/host/main.cpp b/games/mhfu/host/main.cpp
+index 9e2cb1b..b7c7b71 100644
+--- a/games/mhfu/host/main.cpp
++++ b/games/mhfu/host/main.cpp
+@@ -447,7 +447,49 @@ std::int32_t g_bay_owner = -1;                             // the pool index slo
+ std::vector<std::uint8_t> g_own_appearance;
+ std::uint32_t figurant_entry(const Figurant &f) { return g_figurant_entry + f.index * kFigurantEntrySize; }
+ 
+-void on_game_datagram_sent(Runtime &, std::span<const std::uint8_t> datagram) {
++// --hall-hub quests. The game shows a player the quests of its own group only (the board asks its peers): a host's
++// quest is said to the whole hall ('Q' every 2 s), and at the board Triangle asks the groups to put this player in
++// the group of the next host of another group, whose quest the board then shows.
++constexpr std::uint8_t kMessageQuest = 'Q';
++constexpr std::uint64_t kQuestHeardFor = 6'000'000, kQuestTargetFor = 60'000'000;
++struct HallQuest {
++    std::array<std::uint8_t, 6> host{};
++    std::uint64_t last_heard_us = 0;
++};
++std::vector<HallQuest> g_hall_quests;     // of other players, heard lately
++bool g_quest_hosting = false, g_quest_in_party = false;
++bool g_quest_has_target = false;
++std::array<std::uint8_t, 6> g_quest_target{};
++std::uint64_t g_quest_target_since_us = 0;
++std::size_t g_quest_next = 0;             // the next of g_hall_quests Triangle asks for
++
++void quest_state_changed(Runtime &rt) {
++    const std::uint8_t flags = (g_quest_hosting ? Runtime::kAdhocHubHosting : 0) | (g_quest_in_party ? Runtime::kAdhocHubInParty : 0);
++    rt.set_adhoc_hub_quest(flags, g_quest_has_target ? &g_quest_target : nullptr);
++}
++void quest_forget(Runtime &rt) {
++    g_quest_hosting = g_quest_in_party = g_quest_has_target = false;
++    g_hall_quests.clear();
++    quest_state_changed(rt);
++}
++
++void on_game_datagram_sent(Runtime &rt, std::span<const std::uint8_t> datagram) {
++    if (g_hall_hub && datagram.size() >= 24) {
++        const std::uint8_t family = datagram[6], sub = datagram[7], version = datagram[5];
++        if (family == 0x66 && sub == 0x06) { // the quest is posted
++            g_quest_hosting = true;
++            quest_state_changed(rt);
++            hub_log("[hub] quest posted\n");
++        } else if (family == 0x65 && sub == 0x07) { // a contract cancelled
++            g_quest_hosting = g_quest_in_party = g_quest_has_target = false;
++            quest_state_changed(rt);
++            hub_log("[hub] quest cancelled\n");
++        } else if (family == 0x66 && sub == 0x03 && version == 1) { // asked to join a quest
++            g_quest_in_party = true;
++            quest_state_changed(rt);
++            hub_log("[hub] joined a quest\n");
++        }
++    }
+     // Research (MHF_HUB_TRACE): each game message but the transport's (family 0x60), with its code and first bytes.
+     static const bool trace = std::getenv("MHF_HUB_TRACE") != nullptr;
+     if (trace && datagram.size() >= 24 && datagram[6] != 0x60) {
+@@ -480,6 +522,7 @@ std::vector<std::uint8_t> hub_message(std::uint8_t type, std::size_t size) {
+ bool hub_in_lobby(Runtime &rt) {
+     const mhf::psp::Program *overlay = rt.active_overlay_at(*region::mh_lobby_player_queue_ptr);
+     const bool in_lobby = overlay != nullptr && std::string_view(overlay->name).ends_with("_ovl_lobby_task");
++    if (!in_lobby && (g_quest_hosting || g_quest_in_party || g_quest_has_target || !g_hall_quests.empty())) quest_forget(rt);
+     if (!in_lobby && !g_figurants.empty()) {
+         hub_log("[hub] the hall is gone: %zu figurant(s) forgotten\n", g_figurants.size());
+         g_figurants.clear();
+@@ -491,6 +534,16 @@ bool hub_in_lobby(Runtime &rt) {
+ 
+ void on_hub_message(Runtime &rt, const std::array<std::uint8_t, 6> &source, std::span<const std::uint8_t> message) {
+     if (!hub_in_lobby(rt)) return; // in a quest: figurants are only for the hall
++    if (message.size() >= 8 && message[4] == kMessageQuest) {
++        auto q = std::find_if(g_hall_quests.begin(), g_hall_quests.end(), [&](const HallQuest &h) { return h.host == source; });
++        if (q == g_hall_quests.end()) {
++            g_hall_quests.push_back({source, 0});
++            q = std::prev(g_hall_quests.end());
++            hub_log("[hub] quest heard from %s\n", mac_text(source).c_str());
++        }
++        q->last_heard_us = rt.now_us();
++        return;
++    }
+     if (!rt.adhoc_peer_hidden(source)) return; // a player the game shows: the game has its own data
+     auto it = std::find_if(g_figurants.begin(), g_figurants.end(), [&](const Figurant &f) { return f.mac == source; });
+     if (it == g_figurants.end()) {
+@@ -629,6 +682,17 @@ void hub_frame(Runtime &rt, Context &ctx) {
+         std::copy(g_own_appearance.begin(), g_own_appearance.end(), a.begin() + 8);
+         rt.send_adhoc_message(std::move(a));
+     }
++    if (g_quest_hosting && frame % 60 == 30) rt.send_adhoc_message(hub_message(kMessageQuest, 0));
++    const std::uint64_t now = rt.now_us();
++    std::erase_if(g_hall_quests, [&](const HallQuest &q) { return now - q.last_heard_us > kQuestHeardFor; });
++    if (g_quest_has_target && !g_quest_in_party) {
++        const bool heard = std::any_of(g_hall_quests.begin(), g_hall_quests.end(), [](const HallQuest &q) { return q.host == g_quest_target; });
++        if (!heard || now - g_quest_target_since_us > kQuestTargetFor) {
++            g_quest_has_target = false;
++            quest_state_changed(rt);
++            hub_log("[hub] quest request dropped\n");
++        }
++    }
+     rt.pump_adhoc_messages();
+     const std::uint32_t slots = manager + 12;
+     const std::uint32_t bay_player = m.load32(slots + kFigurantSlot * 4);
+@@ -1011,7 +1075,7 @@ std::uint32_t find_peer(psprecomp::GuestMemory &m, const std::array<std::uint8_t
+ 
+ void on_adhoc_message(Runtime &rt, const std::array<std::uint8_t, 6> &source, std::span<const std::uint8_t> message) {
+     if constexpr (kHallAppearanceMapped) {
+-        if (message.size() >= 8 && (message[4] == kMessageAppearance || message[4] == kMessagePosition)) {
++        if (message.size() >= 8 && (message[4] == kMessageAppearance || message[4] == kMessagePosition || message[4] == kMessageQuest)) {
+             if (g_hall_hub) on_hub_message(rt, source, message);
+             return;
+         }
+@@ -1243,17 +1307,77 @@ void on_hall_guide_stand_up(Runtime &rt, Context &ctx) {
+     }
+ }
+ 
++// Research (MHF_HUB_TRACE): the guide's text each time it changes, and which guide text id gives it.
++void on_board_guide(Runtime &rt, Context &ctx);
++void on_hall_guide_text(Runtime &rt, Context &ctx) {
++    on_board_guide(rt, ctx);
++    static const bool trace = std::getenv("MHF_HUB_TRACE") != nullptr;
++    static std::uint32_t last = 0;
++    if (!trace || ctx.gpr[17] == last) return;
++    last = ctx.gpr[17];
++    psprecomp::GuestMemory &m = rt.memory();
++    std::string text;
++    for (std::uint32_t i = 0; i < 40 && last != 0; ++i) {
++        const std::uint8_t c = m.load8(last + i);
++        if (c == 0) break;
++        text += (c >= 0x20 && c < 0x7F) ? static_cast<char>(c) : '.';
++    }
++    std::string id = "?";
++    const std::uint32_t texts = m.load32(*region::mh_text_manager_ptr);
++    for (std::uint32_t a = 0x09B05200; a < 0x09B05300 && texts != 0; a += 2) {
++        if (meal_call(rt, ctx, *region::mh_text_get, texts, m.load16(a)) == last) {
++            char b[16];
++            std::snprintf(b, sizeof b, "%08X", a);
++            id = b;
++            break;
++        }
++    }
++    hub_log("[hub-trace] guide text %08X (id at %s): %s\n", last, id.c_str(), text.c_str());
++}
++
++// At the quest board, the other groups' quests: their hosts, which the game does not show.
++bool g_board_guide = false;
++std::vector<std::array<std::uint8_t, 6>> other_group_quests(Runtime &rt) {
++    std::vector<std::array<std::uint8_t, 6>> hosts;
++    for (const HallQuest &q : g_hall_quests) {
++        if (rt.adhoc_peer_hidden(q.host)) hosts.push_back(q.host);
++    }
++    return hosts;
++}
++void on_board_guide(Runtime &rt, Context &ctx) {
++    g_board_guide = false;
++    if (!g_hall_hub || !region::mh_guide_quest_board_text || !region::mh_text_manager_ptr || !region::mh_text_get) return;
++    psprecomp::GuestMemory &m = rt.memory();
++    const std::uint32_t texts = m.load32(*region::mh_text_manager_ptr);
++    if (texts == 0 || ctx.gpr[17] != meal_call(rt, ctx, *region::mh_text_get, texts, m.load16(*region::mh_guide_quest_board_text))) return;
++    const auto hosts = other_group_quests(rt);
++    if (hosts.empty()) return;
++    g_board_guide = true;
++    constexpr std::uint32_t kTriangle = 0x1000;
++    if (region::mh_pad_pressed && (m.load32(*region::mh_pad_pressed) & kTriangle) != 0) {
++        g_quest_next %= hosts.size();
++        g_quest_target = hosts[g_quest_next++];
++        g_quest_has_target = true;
++        g_quest_target_since_us = rt.now_us();
++        quest_state_changed(rt);
++        hub_log("[hub] asks to join the group of %s\n", mac_text(g_quest_target).c_str());
++    }
++}
++
+ void on_hall_guide_done(Runtime &rt, Context &ctx) {
+     if constexpr (kHallMealMapped && kHallMealGuideMapped) {
+-        if (!g_hall_meal_guide) return;
+-        g_hall_meal_guide = false;
++        const bool meal = g_hall_meal_guide, board = g_board_guide;
++        if (!meal && !board) return;
++        g_hall_meal_guide = g_board_guide = false;
++        const std::optional<std::uint32_t> text_id = meal ? region::mh_guide_order_food_text : region::mh_guide_quest_board_text;
++        if (!text_id) return;
+         psprecomp::GuestMemory &m = rt.memory();
+         const std::uint32_t texts = m.load32(*region::mh_text_manager_ptr);
+         const std::uint32_t font = m.load32(*region::mh_font_ptr);
+         const std::uint32_t cockpit = ctx.gpr[20];
+         if (texts == 0 || font == 0 || cockpit == 0) return;
+         const std::uint32_t colon = meal_call(rt, ctx, *region::mh_text_get, texts, m.load16(*region::mh_guide_colon_text));
+-        const std::uint32_t order = meal_call(rt, ctx, *region::mh_text_get, texts, m.load16(*region::mh_guide_order_food_text));
++        const std::uint32_t order = meal_call(rt, ctx, *region::mh_text_get, texts, m.load16(*text_id));
+         constexpr std::uint32_t kLineY = 0x20; // the first line's frame is at 0x10, 16 high
+         Context call = ctx;
+         call.gpr[4] = font;
+@@ -2348,6 +2472,10 @@ int main(int argc, char **argv) {
+         } else if (hall_change_equipment) {
+             std::fprintf(stderr, "[mhfu] --hall-change-equipment: not mapped for this release, ignored\n");
+         }
++        if ((hall_felyne_meal || g_hall_hub) && kHallMealGuideMapped) {
++            runtime.register_hook("mh_hall_guide_text", &on_hall_guide_text);
++            if (!hall_felyne_meal) runtime.register_hook("mh_hall_guide_done", &on_hall_guide_done);
++        }
+         if (hall_felyne_meal && kHallMealMapped) {
+             runtime.register_hook("mh_hall_seat_update", &on_hall_seat_update);
+             runtime.register_hook("mh_hall_seat_buttons", &on_hall_seat_buttons);
+diff --git a/games/mhfu/regions/ULES01213/symbols.toml b/games/mhfu/regions/ULES01213/symbols.toml
+index c0865d7..1f18392 100644
+--- a/games/mhfu/regions/ULES01213/symbols.toml
++++ b/games/mhfu/regions/ULES01213/symbols.toml
+@@ -71,6 +71,7 @@ mh_text_manager_ptr = 0x09B22D70 # lobby_task: the text manager, whose text get
+ mh_text_get = 0x09A7B790 # (manager, id) the string of a text id
+ mh_guide_colon_text = 0x09B04DE0 # u16 text id of the ":" before each action guide's text
+ mh_guide_order_food_text = 0x09B05248 # u16 text id of "Order Food" (the kitchen's guide)
++mh_guide_quest_board_text = 0x09B0523E # u16 text id of "Check Quest Board" (the hall's quest board guide)
+ mh_font_ptr = 0x08A631A8 # SystemFont*
+ mh_font_text_width = 0x08890E48 # SystemFont: a string's width, which the guide makes its frame's ((w + 4) * 7 + 0x24)
+ mh_font_print_at = 0x08891474 # SystemFont::printfUtf8(x, y, format, ...)
+@@ -277,6 +278,7 @@ mh_model_slots_copy         = "executable 0x08867058 call"     # ObjManager slot
+ mh_hall_seat_update         = "lobby_task.ovl 0x09AAC0A4 call" # a hunter seated at a hall table, each frame (s1 the Player)
+ mh_hall_guide_stand_up      = "executable 0x08836C78 call"     # the action guide has printed Stand Up (s3 the Player, s4 the cockpit)
+ mh_hall_guide_done          = "executable 0x088375A4 call"     # the action guide is drawn (s2 its frame's width)
++mh_hall_guide_text          = "executable 0x08837528 call"     # the action guide has picked its first line's text (s1)
+ mh_hall_seat_buttons        = "lobby_task.ovl 0x09AAC0E0 call" # the local hunter seated: a0 its pressed buttons (Square stands up)
+ mh_lobby_peers_update       = "lobby_task.ovl 0x09A6DDD0 call" # each frame in the hall: a0 the lobby, its slot MACs at +0x50 + slot * 8
+ 
+diff --git a/games/mhfu/tests/test_region_maps.cpp b/games/mhfu/tests/test_region_maps.cpp
+index 898065a..0444d30 100644
+--- a/games/mhfu/tests/test_region_maps.cpp
++++ b/games/mhfu/tests/test_region_maps.cpp
+@@ -122,7 +122,7 @@ void check_release(const std::string &disc_id, const std::vector<std::string> &o
+     MHF_CHECK(entries.contains("mh_pad_pressed"));
+     MHF_CHECK(pad_updated == (entries.contains("mh_pad_pressed") && entries.at("mh_pad_pressed").has_value()));
+     MHF_CHECK(smithy_patches.size() == 9);
+-    MHF_CHECK(hall_patches.empty() || hall_patches.size() == 27); // all of them, or none for a release not mapped yet
++    MHF_CHECK(hall_patches.empty() || hall_patches.size() == 28); // all of them, or none for a release not mapped yet
+     MHF_CHECK(camera_patches == (camera_mapped ? std::set<std::string>({"mh_camera_buttons_copied",
+                                                                         "mh_camera_tilt_preset_chosen",
+                                                                         "mh_camera_turn_buttons_test",
+diff --git a/platforms/psp/runtime/include/mhf/psp/runtime.hpp b/platforms/psp/runtime/include/mhf/psp/runtime.hpp
+index ac6f6c2..bf099e0 100644
+--- a/platforms/psp/runtime/include/mhf/psp/runtime.hpp
++++ b/platforms/psp/runtime/include/mhf/psp/runtime.hpp
+@@ -225,6 +225,11 @@ public:
+     using AdhocSendObserver = void (*)(Runtime &, std::span<const std::uint8_t> datagram);
+     void set_adhoc_send_observer(AdhocSendObserver observer);
+     [[nodiscard]] bool adhoc_peer_hidden(const std::array<std::uint8_t, 6> &mac);
++    // --hall-hub quests: this player's quest state, said to every player of the group with its seniority. kAdhocHubHosting:
++    // it posted a quest; kAdhocHubInParty: it joined one. A target (a host's MAC, or nullptr) asks the groups to put
++    // this player in that host's group, so that the game sees the host and its quest.
++    static constexpr std::uint8_t kAdhocHubHosting = 1, kAdhocHubInParty = 2;
++    void set_adhoc_hub_quest(std::uint8_t flags, const std::array<std::uint8_t, 6> *target);
+     [[nodiscard]] std::string adhoc_server();
+     [[nodiscard]] bool adhoc_server_pending();
+     // Prints the PSP threads and what they wait for to stderr (debugging hangs).
+diff --git a/platforms/psp/runtime/src/hle_net.cpp b/platforms/psp/runtime/src/hle_net.cpp
+index 8f7616b..fccfa37 100644
+--- a/platforms/psp/runtime/src/hle_net.cpp
++++ b/platforms/psp/runtime/src/hle_net.cpp
+@@ -231,6 +231,11 @@ bool NetState::hub_take(const adhoc::Mac &source, const std::uint8_t *data, std:
+     auto [it, fresh] = hub_peers.try_emplace(source);
+     if (fresh) it->second.joined_us = now_us > said ? now_us - said : 0; // the first word counts: it stays put
+     it->second.settled = data[12] != 0;
++    if (length >= 20) { // the quest state (a03a005's messages stop at 13)
++        it->second.quest_flags = data[13];
++        std::copy(data + 14, data + 20, it->second.target.begin());
++        it->second.has_target = std::any_of(it->second.target.begin(), it->second.target.end(), [](std::uint8_t b) { return b != 0; });
++    }
+     return true;
+ }
+ 
+@@ -282,13 +287,15 @@ void NetState::hub_update(std::uint64_t now_us) {
+     }
+     if (now_us - hub_last_said_us >= kHubSayEvery) {
+         hub_last_said_us = now_us;
+-        std::vector<std::uint8_t> m(13, 0);
++        std::vector<std::uint8_t> m(20, 0);
+         std::copy(Runtime::kAdhocMessageMagic.begin(), Runtime::kAdhocMessageMagic.end(), m.begin());
+         m[4] = kHubSeniority;
+         m[5] = 1;
+         const auto seniority_ms = static_cast<std::uint32_t>((now_us - hub_joined_us) / 1000u);
+         std::memcpy(m.data() + 8, &seniority_ms, 4);
+         m[12] = hub_settled ? 1 : 0;
++        m[13] = hub_quest_flags;
++        if (hub_has_target) std::copy(hub_target.begin(), hub_target.end(), m.begin() + 14);
+         if (host_outbox.size() >= 64) host_outbox.erase(host_outbox.begin());
+         host_outbox.push_back(std::move(m));
+     }
+@@ -302,10 +309,67 @@ void NetState::hub_update(std::uint64_t now_us) {
+         }
+         std::sort(ranked.begin(), ranked.end());
+         const std::size_t size = visible_peers + 1;
+-        std::size_t self = 0;
+-        while (ranked[self].second != mac) ++self;
+-        for (std::size_t i = self / size * size; i < ranked.size() && i < (self / size + 1) * size; ++i) {
+-            if (i != self) shown.push_back(ranked[i].second);
++        // Groups of `size` by seniority, then the quest moves, in seniority order: a player that targets a host of
++        // another group goes to the host's group, taking the place of its most recent player that neither hosts nor
++        // is in a party nor targets that host (the two swap). Every player computes the same groups.
++        std::vector<std::vector<adhoc::Mac>> groups;
++        for (std::size_t i = 0; i < ranked.size(); ++i) {
++            if (i % size == 0) groups.emplace_back();
++            groups.back().push_back(ranked[i].second);
++        }
++        const auto state_of = [&](const adhoc::Mac &m, std::uint8_t &flags, const adhoc::Mac *&target) {
++            if (m == mac) {
++                flags = hub_quest_flags;
++                target = hub_has_target ? &hub_target : nullptr;
++                return;
++            }
++            const auto it = hub_peers.find(m);
++            flags = it == hub_peers.end() ? 0 : it->second.quest_flags;
++            target = it != hub_peers.end() && it->second.has_target ? &it->second.target : nullptr;
++        };
++        const auto group_of = [&](const adhoc::Mac &m) -> std::size_t {
++            for (std::size_t g = 0; g < groups.size(); ++g) {
++                if (std::find(groups[g].begin(), groups[g].end(), m) != groups[g].end()) return g;
++            }
++            return groups.size();
++        };
++        const auto targeted = [&](const adhoc::Mac &m) {
++            for (const auto &entry : ranked) {
++                std::uint8_t f = 0;
++                const adhoc::Mac *t = nullptr;
++                state_of(entry.second, f, t);
++                if (t != nullptr && *t == m) return true;
++            }
++            return false;
++        };
++        for (const auto &entry : ranked) {
++            const adhoc::Mac &r = entry.second;
++            std::uint8_t flags = 0;
++            const adhoc::Mac *target = nullptr;
++            state_of(r, flags, target);
++            if (target == nullptr || *target == r) continue;
++            const std::size_t gr = group_of(r), gh = group_of(*target);
++            if (gh == groups.size() || gr == gh) continue;
++            auto &from = groups[gr];
++            auto &to = groups[gh];
++            if (to.size() < size) {
++                from.erase(std::find(from.begin(), from.end(), r));
++                to.push_back(r);
++                continue;
++            }
++            for (std::size_t k = to.size(); k-- > 0;) {
++                const adhoc::Mac x = to[k];
++                std::uint8_t xf = 0;
++                const adhoc::Mac *xt = nullptr;
++                state_of(x, xf, xt);
++                if (x == *target || xf != 0 || (xt != nullptr && *xt == *target) || targeted(x)) continue;
++                *std::find(from.begin(), from.end(), r) = x;
++                to[k] = r;
++                break;
++            }
++        }
++        for (const adhoc::Mac &m : groups[group_of(mac)]) {
++            if (m != mac) shown.push_back(m);
+         }
+     }
+     hub_shown = shown;
+@@ -545,6 +609,13 @@ void Runtime::set_adhoc_message_handler(AdhocMessageHandler handler) { hle::net_
+ 
+ void Runtime::set_adhoc_visible_peers(std::size_t count) { hle::net_state(*this).visible_peers = count; }
+ 
++void Runtime::set_adhoc_hub_quest(std::uint8_t flags, const std::array<std::uint8_t, 6> *target) {
++    auto &s = hle::net_state(*this);
++    s.hub_quest_flags = flags;
++    s.hub_has_target = target != nullptr;
++    if (target != nullptr) s.hub_target = *target;
++}
++
+ void Runtime::set_adhoc_send_observer(AdhocSendObserver observer) { hle::net_state(*this).send_observer = observer; }
+ 
+ bool Runtime::adhoc_peer_hidden(const std::array<std::uint8_t, 6> &mac) {
+diff --git a/platforms/psp/runtime/src/hle_net.hpp b/platforms/psp/runtime/src/hle_net.hpp
+index 3a74371..886ba1d 100644
+--- a/platforms/psp/runtime/src/hle_net.hpp
++++ b/platforms/psp/runtime/src/hle_net.hpp
+@@ -65,11 +65,17 @@ struct NetState {
+     struct HubPeer {
+         std::uint64_t joined_us = 0; // in this runtime's clock: when the message came, less the time it said
+         bool settled = false;
++        std::uint8_t quest_flags = 0; // Runtime::kAdhocHubHosting, kAdhocHubInParty
++        bool has_target = false;      // asks to be in that host's group
++        adhoc::Mac target{};
+     };
+     std::map<adhoc::Mac, HubPeer> hub_peers;
+     std::uint64_t hub_joined_us = 0, hub_last_said_us = 0;
+     bool hub_settled = false;
+     std::vector<adhoc::Mac> hub_shown;
++    std::uint8_t hub_quest_flags = 0; // this player's, Runtime::set_adhoc_hub_quest
++    bool hub_has_target = false;
++    adhoc::Mac hub_target{};
+     std::string hub_last_log;
+     void hub_update(std::uint64_t now_us);
+     // A seniority message: taken here, never given to the game nor to the game program.
+-- 
+2.47.3
+

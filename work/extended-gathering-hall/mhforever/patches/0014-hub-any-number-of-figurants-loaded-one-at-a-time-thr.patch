@@ -1,0 +1,378 @@
+From 84e1435c71861f75f054cb3dcdd794aca74a40ad Mon Sep 17 00:00:00 2001
+From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 18:32:41 +0100
+Subject: [PATCH 14/24] hub: any number of figurants, loaded one at a time
+ through player slot 5
+
+A figurant no longer needs a player slot of its own: slot 5 is a loading bay.
+Its model memory (the ObjManager tables) and fixed VRAM part are pointed at the
+figurant's own blocks, the arrival is queued as before, and once loaded the
+Player is taken out of the slot. The game still updates and draws it (both go
+over its object list), and the next figurant loads through the slot. A leaving
+figurant goes back into the slot, with the bay on its memory, and the lobby
+takes it away as usual.
+
+Up to 16 figurants (pool of model, VRAM and peer entry blocks). The pool does
+not fit in the 32 MB PSP's free memory: --hall-hub runs with 64 MB.
+
+Tested with 5 native instances: the 5th, alone in its group, sees the 4 others
+moving. Name labels show only for the figurant in the bay for now.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ games/mhfu/host/main.cpp | 275 ++++++++++++++++++++++++++++-----------
+ 1 file changed, 197 insertions(+), 78 deletions(-)
+
+diff --git a/games/mhfu/host/main.cpp b/games/mhfu/host/main.cpp
+index 94aa389..ad5afa7 100644
+--- a/games/mhfu/host/main.cpp
++++ b/games/mhfu/host/main.cpp
+@@ -421,8 +421,13 @@ void on_label_peer_index(Runtime &, Context &ctx) {
+ // appearance, is moved by the lobby like a remote hunter from the target set here, and leaves after 5 s of silence.
+ constexpr std::uint8_t kMessageAppearance = 'A', kMessagePosition = 'P';
+ constexpr std::size_t kAppearancePayload = 0xCE - 0x18; // after the game's 24-byte header: name at +0x02, block at +0x16
++enum class FigurantStage { Heard, Loading, Live, Leaving };
+ struct Figurant {
+     std::array<std::uint8_t, 6> mac{};
++    std::uint32_t index = 0;   // its blocks in the figurant pool (model memory, fixed VRAM part, peer entry)
++    FigurantStage stage = FigurantStage::Heard;
++    std::uint32_t player = 0;  // its Player, once loaded (out of the game's player slots)
++    std::uint32_t settled = 0; // frames slot 5 has held it after its arrival was queued
+     std::vector<std::uint8_t> appearance; // kAppearancePayload bytes
+     float x = 0, y = 0, z = 0;
+     std::uint16_t heading = 0;
+@@ -431,8 +436,16 @@ struct Figurant {
+     std::uint32_t positions_heard = 0;
+     std::uint8_t action_group = 0, action_sub = 0, run_flag = 0;
+ };
+-std::optional<Figurant> g_figurant;
++// Figurants beyond the game's player slots: each is loaded through slot 5 (the "bay") with its own model memory and
++// fixed VRAM part, then taken out of the slot; the game still updates and draws it, as both go over its object list.
++constexpr std::uint32_t kMaxFigurants = 16;
++constexpr std::uint32_t kFigurantEntrySize = 0x100; // a peer entry (0xC8) and the position message replayed (+0xD0)
++std::vector<Figurant> g_figurants;
++std::array<bool, kMaxFigurants> g_pool_used{};
++std::uint32_t g_figurant_models = 0, g_figurant_vram = 0; // kMaxFigurants blocks each
++std::int32_t g_bay_owner = -1;                             // the pool index slot 5's memory is pointed at
+ std::vector<std::uint8_t> g_own_appearance;
++std::uint32_t figurant_entry(const Figurant &f) { return g_figurant_entry + f.index * kFigurantEntrySize; }
+ 
+ void on_game_datagram_sent(Runtime &, std::span<const std::uint8_t> datagram) {
+     if (datagram.size() == 0xCE && datagram[6] == 0x62 && datagram[7] == 0x01) {
+@@ -450,13 +463,19 @@ std::vector<std::uint8_t> hub_message(std::uint8_t type, std::size_t size) {
+ 
+ void on_hub_message(Runtime &rt, const std::array<std::uint8_t, 6> &source, std::span<const std::uint8_t> message) {
+     if (!rt.adhoc_peer_hidden(source)) return; // a player the game shows: the game has its own data
+-    if (g_figurant && g_figurant->mac != source) return; // one figurant (slot 5) for now
+-    if (!g_figurant) {
+-        g_figurant.emplace();
+-        g_figurant->mac = source;
+-        hub_log("[hub] figurant %s heard\n", mac_text(source).c_str());
+-    }
+-    Figurant &f = *g_figurant;
++    auto it = std::find_if(g_figurants.begin(), g_figurants.end(), [&](const Figurant &f) { return f.mac == source; });
++    if (it == g_figurants.end()) {
++        const auto free = std::find(g_pool_used.begin(), g_pool_used.end(), false);
++        if (free == g_pool_used.end() || g_figurant_entry == 0 || g_figurant_models == 0) return; // the pool is full
++        *free = true;
++        Figurant f;
++        f.mac = source;
++        f.index = static_cast<std::uint32_t>(free - g_pool_used.begin());
++        g_figurants.push_back(std::move(f));
++        it = g_figurants.end() - 1;
++        hub_log("[hub] figurant %s heard (pool %u)\n", mac_text(source).c_str(), it->index);
++    }
++    Figurant &f = *it;
+     f.last_heard_us = rt.now_us();
+     if (message[4] == kMessageAppearance && message.size() >= 8 + kAppearancePayload) {
+         f.appearance.assign(message.begin() + 8, message.begin() + 8 + kAppearancePayload);
+@@ -488,6 +507,67 @@ float load_float(psprecomp::GuestMemory &m, std::uint32_t at) {
+     return v;
+ }
+ 
++// Slot 5's model memory (the ObjManager tables' 8 entries, sized as slot 0's) and fixed VRAM part, pointed at a
++// figurant's own blocks; the tables' states are reset so its files are loaded again into them.
++std::uint32_t g_bay_vram = 0;
++void map_slot_memory(psprecomp::GuestMemory &m, std::uint32_t objects, std::uint32_t slot, std::uint32_t block) {
++    std::uint32_t at = block;
++    for (std::uint32_t piece = 0; piece < kModelPieces; ++piece) {
++        const std::uint32_t size = m.load32(objects + kObjMapEntries + piece * 8 + 4);
++        const std::uint32_t entry = slot * kModelPieces + piece;
++        m.store8(objects + kObjMapEntries + entry * 8, 1);
++        m.store32(objects + kObjMapEntries + entry * 8 + 4, size);
++        m.store32(objects + kObjResourceAddresses + entry * 4, at);
++        m.store32(objects + kObjResourceSizes + entry * 4, size);
++        m.store8(objects + kObjResourceStates + entry, 0);
++        m.store16(objects + kObjResourceFiles + entry * 2, 0xFFFF);
++        at += (size + 63u) & ~63u;
++    }
++}
++bool point_bay(psprecomp::GuestMemory &m, std::uint32_t index) {
++    const std::uint32_t objects = m.load32(*region::mh_obj_manager);
++    if (objects == 0 || g_figurant_models == 0 || g_figurant_vram == 0) return false;
++    if (m.load8(objects + kObjMapEntries) != 1) return false; // slot 0 not in fixed memory: not set up yet
++    map_slot_memory(m, objects, kFigurantSlot, g_figurant_models + index * kStagingBlockSize);
++    g_bay_vram = g_figurant_vram + index * kPlayerFixVramSize;
++    return true;
++}
++
++// A figurant each frame: shown at full fade (the lobby fades in slots 1-3 only), put at its position once (it is
++// created outside the room), and moved by replaying the game's own hall position message.
++void show_figurant(Runtime &rt, Context &ctx, Figurant &f) {
++    psprecomp::GuestMemory &m = rt.memory();
++    const std::uint32_t player = f.player;
++    m.store32(player + 4, m.load32(player + 4) & ~4u);
++    m.store8(player + 0x230, std::uint8_t{0xFF});
++    const float px = load_float(m, player + 0x200), pz = load_float(m, player + 0x208);
++    if (!f.placed || (px - f.x) * (px - f.x) + (pz - f.z) * (pz - f.z) > 800.0f * 800.0f) {
++        for (const std::uint32_t field : {0x200u, 0x210u}) {
++            store_float(m, player + field, f.x);
++            store_float(m, player + field + 4, f.y);
++            store_float(m, player + field + 8, f.z);
++        }
++        f.placed = true;
++    }
++    if (f.fresh_position) {
++        // The handler sets the target and heading, the velocity to get there (0x088D64E0) and the action; the lobby's
++        // remote move (0x09AAE308) then walks the hunter and animates it.
++        const std::uint32_t message = figurant_entry(f) + 0xD0;
++        for (std::uint32_t b = 0; b < 0x20; ++b) m.store8(message + b, 0);
++        store_float(m, message + 0x0C, f.x);
++        store_float(m, message + 0x10, f.z);
++        m.store16(message + 0x14, f.heading);
++        m.store8(message + 0x17, f.action_group);
++        m.store8(message + 0x18, f.action_sub);
++        m.store8(message + 0x19, f.run_flag);
++        Context call = ctx;
++        call.gpr[4] = player;
++        call.gpr[5] = message;
++        rt.call(call, *region::mh_lobby_remote_moved);
++        f.fresh_position = false;
++    }
++}
++
+ // Each frame (PlayerManager::draw) while the lobby exists.
+ void hub_frame(Runtime &rt, Context &ctx) {
+     psprecomp::GuestMemory &m = rt.memory();
+@@ -515,85 +595,110 @@ void hub_frame(Runtime &rt, Context &ctx) {
+         rt.send_adhoc_message(std::move(a));
+     }
+     rt.pump_adhoc_messages();
+-    if (!g_figurant) return;
+-    Figurant &f = *g_figurant;
+-    const std::uint32_t player = m.load32(manager + 12 + kFigurantSlot * 4);
+-    const bool silent = rt.now_us() - f.last_heard_us > 5'000'000u;
+-    if (silent || !rt.adhoc_peer_hidden(f.mac)) { // gone, or now one of the players the game shows itself
+-        if (f.queued && player != 0) {
+-            Context call = ctx;
+-            call.gpr[4] = queue;
+-            call.gpr[5] = kFigurantSlot;
+-            rt.call(call, *region::mh_lobby_player_leave);
+-        }
+-        hub_log("[hub] figurant %s leaves (%s)\n", mac_text(f.mac).c_str(), silent ? "silent" : "now shown by the game");
+-        g_figurant.reset();
+-        return;
+-    }
+-    if (!f.queued) {
+-        if (f.appearance.empty() || !f.have_position || player != 0 || g_figurant_entry == 0 || g_clone_block == 0) return;
+-        for (std::uint32_t b = 0; b < 0xC8; ++b) m.store8(g_figurant_entry + b, 0);
+-        for (std::uint32_t b = 0; b < 6; ++b) m.store8(g_figurant_entry + b, f.mac[b]);
+-        for (std::uint32_t b = 0; b < 0x12; ++b) m.store8(g_figurant_entry + 0x08 + b, f.appearance[0x02 + b]);
+-        for (std::uint32_t b = 0; b < 0x9F && 0x16 + b < f.appearance.size(); ++b) {
+-            m.store8(g_figurant_entry + 0x20 + b, f.appearance[0x16 + b]);
++    const std::uint32_t slots = manager + 12;
++    const std::uint32_t bay_player = m.load32(slots + kFigurantSlot * 4);
++    const std::uint32_t queue_kind = m.load32(queue);
++    for (auto it = g_figurants.begin(); it != g_figurants.end();) {
++        Figurant &f = *it;
++        const bool silent = rt.now_us() - f.last_heard_us > 5'000'000u;
++        const bool gone = silent || !rt.adhoc_peer_hidden(f.mac); // gone, or now one the game shows itself
++        switch (f.stage) {
++        case FigurantStage::Heard:
++            if (gone) break;
++            // One at a time through the bay: its memory is pointed at this figurant's, then its arrival is queued.
++            if (g_bay_owner >= 0 || bay_player != 0 || f.appearance.empty() || !f.have_position) break;
++            if (!point_bay(m, f.index)) break;
++            {
++                const std::uint32_t entry = figurant_entry(f);
++                for (std::uint32_t b = 0; b < 0xC8; ++b) m.store8(entry + b, 0);
++                for (std::uint32_t b = 0; b < 6; ++b) m.store8(entry + b, f.mac[b]);
++                for (std::uint32_t b = 0; b < 0x12; ++b) m.store8(entry + 0x08 + b, f.appearance[0x02 + b]);
++                for (std::uint32_t b = 0; b < 0x9F && 0x16 + b < f.appearance.size(); ++b) {
++                    m.store8(entry + 0x20 + b, f.appearance[0x16 + b]);
++                }
++                Context call = ctx;
++                call.gpr[4] = queue;
++                call.gpr[5] = kFigurantSlot;
++                call.gpr[6] = entry + 0x20;
++                rt.call(call, *region::mh_lobby_player_arrive);
++            }
++            g_bay_owner = static_cast<std::int32_t>(f.index);
++            f.stage = FigurantStage::Loading;
++            f.settled = 0;
++            hub_log("[hub] figurant %s arrives through slot %u (pool %u)\n", mac_text(f.mac).c_str(), kFigurantSlot, f.index);
++            break;
++        case FigurantStage::Loading:
++            if (gone && bay_player != 0) {
++                Context call = ctx;
++                call.gpr[4] = queue;
++                call.gpr[5] = kFigurantSlot;
++                rt.call(call, *region::mh_lobby_player_leave);
++                f.stage = FigurantStage::Leaving;
++                hub_log("[hub] figurant %s leaves while loading\n", mac_text(f.mac).c_str());
++                break;
++            }
++            // Loaded once slot 5 holds its Player and the lobby's queue is idle for a while: then out of the slot.
++            if (bay_player != 0 && m.contains(bay_player, 0x6A0)) {
++                f.player = bay_player;
++                show_figurant(rt, ctx, f);
++                f.settled = queue_kind == 0 ? f.settled + 1 : 0;
++                if (f.settled >= 30) {
++                    m.store32(slots + kFigurantSlot * 4, 0);
++                    g_bay_owner = -1;
++                    f.stage = FigurantStage::Live;
++                    hub_log("[hub] figurant %s live (Player 0x%08X), slot %u free again\n", mac_text(f.mac).c_str(), f.player,
++                            kFigurantSlot);
++                }
++            }
++            break;
++        case FigurantStage::Live:
++            if (frame % 300 == 0)
++                hub_log("[hub] figurant %s: at (%.0f, %.0f) target (%.0f, %.0f), flags %X, fade %02X, pl_id %u, in slot 5: %s\n",
++                        mac_text(f.mac).c_str(), load_float(m, f.player + 0x200), load_float(m, f.player + 0x208), f.x, f.z,
++                        m.load32(f.player + 4), m.load8(f.player + 0x230), m.load16(f.player + 0x1E6),
++                        bay_player == f.player ? "yes" : "no");
++            if (gone) {
++                // Back into slot 5, with the bay pointed at its memory, for the lobby to take it away as usual.
++                if (g_bay_owner >= 0 || bay_player != 0 || !point_bay(m, f.index)) break;
++                m.store32(slots + kFigurantSlot * 4, f.player);
++                Context call = ctx;
++                call.gpr[4] = queue;
++                call.gpr[5] = kFigurantSlot;
++                rt.call(call, *region::mh_lobby_player_leave);
++                g_bay_owner = static_cast<std::int32_t>(f.index);
++                f.stage = FigurantStage::Leaving;
++                hub_log("[hub] figurant %s leaves (%s)\n", mac_text(f.mac).c_str(), silent ? "silent" : "now shown by the game");
++                break;
++            }
++            show_figurant(rt, ctx, f);
++            break;
++        case FigurantStage::Leaving:
++            if (bay_player != 0) break;
++            g_bay_owner = -1;
++            g_pool_used[f.index] = false;
++            hub_log("[hub] figurant %s gone\n", mac_text(f.mac).c_str());
++            it = g_figurants.erase(it);
++            continue;
+         }
+-        Context call = ctx;
+-        call.gpr[4] = queue;
+-        call.gpr[5] = kFigurantSlot;
+-        call.gpr[6] = g_figurant_entry + 0x20;
+-        rt.call(call, *region::mh_lobby_player_arrive);
+-        f.queued = true;
+-        hub_log("[hub] figurant %s arrives in slot %u\n", mac_text(f.mac).c_str(), kFigurantSlot);
+-        return;
+-    }
+-    if (player == 0 || !m.contains(player, 0x6A0)) return;
+-    // Shown at full fade (the lobby fades in slots 1-3 only), and moved like a remote hunter: target at +0x650, state
+-    // at +0x684 (1 standing, 2 moving), heading at +0x320; put at the target once, as it is created outside the room.
+-    m.store32(player + 4, m.load32(player + 4) & ~4u);
+-    m.store8(player + 0x230, std::uint8_t{0xFF});
+-    const float px = load_float(m, player + 0x200), pz = load_float(m, player + 0x208);
+-    if (!f.placed || (px - f.x) * (px - f.x) + (pz - f.z) * (pz - f.z) > 800.0f * 800.0f) {
+-        for (const std::uint32_t field : {0x200u, 0x210u}) {
+-            store_float(m, player + field, f.x);
+-            store_float(m, player + field + 4, f.y);
+-            store_float(m, player + field + 8, f.z);
++        if (f.stage == FigurantStage::Heard && gone) {
++            g_pool_used[f.index] = false;
++            it = g_figurants.erase(it);
++            continue;
+         }
+-        f.placed = true;
+-    }
+-    if (f.fresh_position) {
+-        // As the game's own hall position message: the handler sets the target and heading, the velocity to get there
+-        // (0x088D64E0) and the action; the lobby's remote move (0x09AAE308) then walks the hunter and animates it.
+-        const std::uint32_t message = g_figurant_entry + 0xD0;
+-        for (std::uint32_t b = 0; b < 0x20; ++b) m.store8(message + b, 0);
+-        store_float(m, message + 0x0C, f.x);
+-        store_float(m, message + 0x10, f.z);
+-        m.store16(message + 0x14, f.heading);
+-        m.store8(message + 0x17, f.action_group);
+-        m.store8(message + 0x18, f.action_sub);
+-        m.store8(message + 0x19, f.run_flag);
+-        Context call = ctx;
+-        call.gpr[4] = player;
+-        call.gpr[5] = message;
+-        rt.call(call, *region::mh_lobby_remote_moved);
+-        f.fresh_position = false;
++        ++it;
+     }
+-    static std::uint32_t logged = 0;
+-    if (++logged % 900 == 0)
+-        hub_log("[hub] figurant at (%.0f, %.0f), target (%.0f, %.0f), state %u, flags %X, +0x280 %02X, action %02X/%02X, heard %u\n",
+-                load_float(m, player + 0x200), load_float(m, player + 0x208), f.x, f.z, m.load16(player + 0x684),
+-                m.load32(player + 4), m.load8(player + 0x280), m.load8(player + 0x298), m.load8(player + 0x299), f.positions_heard);
+ }
+ 
+ // The figurant's name label: the cockpit looks the name up in the game's peer table, where a figurant is not; the
+ // lookup is given slot 1 (so the label is drawn) and the name and weapon type are then the figurant's own entry's.
+ void on_label_name_ready(Runtime &rt, Context &ctx) {
+-    if (!g_hall_hub || !g_figurant || !g_figurant->queued) return;
++    if (!g_hall_hub || g_bay_owner < 0) return;
+     psprecomp::GuestMemory &m = rt.memory();
+     const std::uint32_t player = ctx.gpr[17];
+     if (player == 0 || !m.contains(player + 0x1E6, 2) || m.load16(player + 0x1E6) != kFigurantSlot) return;
+-    ctx.gpr[19] = g_figurant_entry + 0x08;
+-    ctx.gpr[23] = m.load8(g_figurant_entry + 0x88);
++    const std::uint32_t entry = g_figurant_entry + static_cast<std::uint32_t>(g_bay_owner) * kFigurantEntrySize;
++    ctx.gpr[19] = entry + 0x08;
++    ctx.gpr[23] = m.load8(entry + 0x88);
+ }
+ 
+ // Clone test: the lobby fades in and shows only the hunters of slots 1-3 (SKIP_DRAW, drawFlags bit 4, stays set on others).
+@@ -658,6 +763,7 @@ void on_player_fix_vram_end(Runtime &, Context &ctx) {
+     const std::uint32_t slot_offset = ctx.gpr[5];
+     if (g_extra_fix_vram == 0 || slot_offset < 4 * kPlayerFixVramSize) return;
+     ctx.gpr[3] = g_extra_fix_vram + (slot_offset - 4 * kPlayerFixVramSize);
++    if (g_hall_hub && g_bay_vram != 0 && slot_offset == kFigurantSlot * kPlayerFixVramSize) ctx.gpr[3] = g_bay_vram;
+ }
+ 
+ // The staging slot's memory comes from the user partition, before the game starts and takes what is free: the game's
+@@ -670,9 +776,19 @@ void reserve_staging_block(Runtime &rt) {
+     if (const auto block = rt.allocate_user_block("player slots 4-5 fixed VRAM", 2 * kPlayerFixVramSize)) g_extra_fix_vram = *block;
+     std::fprintf(stderr, "[hall-equipment] slots 4-5 VRAM part at 0x%08X\n", g_extra_fix_vram);
+     if (g_hall_hub) {
+-        if (const auto block = rt.allocate_user_block("hall hub figurant entry", 0x100)) g_figurant_entry = *block;
++        if (const auto block = rt.allocate_user_block("hall hub figurant entries", kMaxFigurants * kFigurantEntrySize)) {
++            g_figurant_entry = *block;
++        }
++        if (const auto block = rt.allocate_user_block("hall hub figurant models", kMaxFigurants * kStagingBlockSize)) {
++            g_figurant_models = *block;
++        }
++        if (const auto block = rt.allocate_user_block("hall hub figurant VRAM parts", kMaxFigurants * kPlayerFixVramSize)) {
++            g_figurant_vram = *block;
++        }
++        std::fprintf(stderr, "[hub] %u figurants: models 0x%08X, VRAM parts 0x%08X (0x%X free after)\n", kMaxFigurants,
++                     g_figurant_models, g_figurant_vram, rt.user_free());
+     }
+-    if ((clone_test() && clone_slot() == 5) || g_hall_hub) {
++    if (clone_test() && clone_slot() == 5) {
+         if (const auto block = rt.allocate_user_block("hub research clone slot", kStagingBlockSize)) g_clone_block = *block;
+         std::fprintf(stderr, "[hub] clone slot 5 memory at 0x%08X (0x%X free after)\n", g_clone_block, rt.user_free());
+     }
+@@ -2024,6 +2140,9 @@ int main(int argc, char **argv) {
+     // Japanese release's "集会所" in Shift-JIS. Any other prefix the game uses is learnt when it joins a hall.
+     options.adhoc_hall_prefixes = {"MHP2Q0", "MHP2A0", "\x8F\x57\x89\xEF\x8F\x8A"};
+     try {
++        // The hall hub's figurant pool (about 0x4A900 bytes each) does not fit in the 32 MB PSP's free memory: the
++        // PSP-2000's 64 MB, whose user partition then has the rest.
++        if (g_hall_hub) options.ram_size = 64u * 1024u * 1024u;
+         Runtime runtime{options};
+         runtime.load_elf(exe);
+         read_display_multipliers(runtime);
+-- 
+2.47.3
+

@@ -1,0 +1,70 @@
+From 5e457076d8f663e0aae867f162334ae3cc24db40 Mon Sep 17 00:00:00 2001
+From: Skadi92 <253041660+Skadi92@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 20:32:17 +0100
+Subject: [PATCH 21/24] hub: no figurant is made from a message heard in a
+ quest
+
+In a quest, the hall player left behind keeps sending its appearance and
+position: each message made a figurant that the next frame forgot as the
+hall was gone ("heard" then "the hall is gone", about 370 times a quest
+in each game). on_hub_message now drops the messages while lobby_task is
+not loaded.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ games/mhfu/host/main.cpp | 31 ++++++++++++++++---------------
+ 1 file changed, 16 insertions(+), 15 deletions(-)
+
+diff --git a/games/mhfu/host/main.cpp b/games/mhfu/host/main.cpp
+index 0f27996..8ae51c1 100644
+--- a/games/mhfu/host/main.cpp
++++ b/games/mhfu/host/main.cpp
+@@ -461,7 +461,23 @@ std::vector<std::uint8_t> hub_message(std::uint8_t type, std::size_t size) {
+     return message;
+ }
+ 
++// The figurants live in the hall (lobby_task). Once another overlay is where it was (a quest: game_task), their Players
++// and the lobby's queue are gone with it: the figurants are forgotten, and nothing of theirs is touched any more (the
++// hooks below run in the executable, in quests too; seen on socom.cc: 4 of 5 games crashed as the quest started).
++bool hub_in_lobby(Runtime &rt) {
++    const mhf::psp::Program *overlay = rt.active_overlay_at(*region::mh_lobby_player_queue_ptr);
++    const bool in_lobby = overlay != nullptr && std::string_view(overlay->name).ends_with("_ovl_lobby_task");
++    if (!in_lobby && !g_figurants.empty()) {
++        hub_log("[hub] the hall is gone: %zu figurant(s) forgotten\n", g_figurants.size());
++        g_figurants.clear();
++        g_pool_used.fill(false);
++        g_bay_owner = -1;
++    }
++    return in_lobby;
++}
++
+ void on_hub_message(Runtime &rt, const std::array<std::uint8_t, 6> &source, std::span<const std::uint8_t> message) {
++    if (!hub_in_lobby(rt)) return; // in a quest: figurants are only for the hall
+     if (!rt.adhoc_peer_hidden(source)) return; // a player the game shows: the game has its own data
+     auto it = std::find_if(g_figurants.begin(), g_figurants.end(), [&](const Figurant &f) { return f.mac == source; });
+     if (it == g_figurants.end()) {
+@@ -573,21 +589,6 @@ void show_figurant(Runtime &rt, Context &ctx, Figurant &f) {
+     }
+ }
+ 
+-// The figurants live in the hall (lobby_task). Once another overlay is where it was (a quest: game_task), their Players
+-// and the lobby's queue are gone with it: the figurants are forgotten, and nothing of theirs is touched any more (the
+-// hooks below run in the executable, in quests too; seen on socom.cc: 4 of 5 games crashed as the quest started).
+-bool hub_in_lobby(Runtime &rt) {
+-    const mhf::psp::Program *overlay = rt.active_overlay_at(*region::mh_lobby_player_queue_ptr);
+-    const bool in_lobby = overlay != nullptr && std::string_view(overlay->name).ends_with("_ovl_lobby_task");
+-    if (!in_lobby && !g_figurants.empty()) {
+-        hub_log("[hub] the hall is gone: %zu figurant(s) forgotten\n", g_figurants.size());
+-        g_figurants.clear();
+-        g_pool_used.fill(false);
+-        g_bay_owner = -1;
+-    }
+-    return in_lobby;
+-}
+-
+ // Each frame (PlayerManager::draw) while the lobby exists.
+ void hub_frame(Runtime &rt, Context &ctx) {
+     if (!hub_in_lobby(rt)) return;
+-- 
+2.47.3
+
