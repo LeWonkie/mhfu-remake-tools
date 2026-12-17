@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {symbols,compare,watchSummary,diffRanges,candidates,capacity,overlayEvents} from './toolkit.mjs';
+test('symbol section distinct; ignores patches',()=>assert.deepEqual([...symbols('[functions]\na=0x10 # text\n[data]\na=0x20\n[patches]\na=0x30')],[['functions.a',16],['data.a',32]]));
+test('comparison never claims cross-region match',()=>assert.equal(compare(new Map([['a',1]]),new Map([['a',2]]))[0].status,'mapped-name-only'));
+test('missing symbol remains missing',()=>assert.equal(compare(new Map([['a',1]]),new Map())[0].eu,null));
+test('watch overlaps aliases and strips raw data',()=>assert.deepEqual(watchSummary('[watch-write] uid=1 name=private pc=0x08800000 op=store32 address=0x48800002 size=4 old=0xdead new=0xbeef',0x08800000,4),[{dispatchPC:0x08800000,writes:1,changed:1}]));
+test('watch unchanged and malformed',()=>assert.deepEqual(watchSummary('invalid\n[watch-write] pc=0x10 op=store address=0x20 size=1 old=0x01 new=0x1',32,1),[{dispatchPC:16,writes:1,changed:0}]));
+test('watch invalid ranges',()=>assert.throws(()=>watchSummary('',0,-1)));
+test('snapshot reports changed ranges only',()=>assert.deepEqual(diffRanges([1,2,3,4,5],[0,2,0,0,5]),[{offset:0,length:1},{offset:2,length:2}]));
+test('snapshot mismatch rejected',()=>assert.throws(()=>diffRanges([1],[])));
+test('masked signature preserves ambiguity',()=>assert.deepEqual(candidates([5,3,5,4],[{word:5,mask:0xffffffff},{word:0,mask:0}]),[0,8]));
+test('wildcard-only rejected',()=>assert.throws(()=>candidates([5],[{word:0,mask:0}])));
+test('overlay request is not activation',()=>assert.deepEqual(overlayEvents([{kind:'request',group:2,file:7}]).active,{}));
+test('overlay finish must match request',()=>assert.deepEqual(overlayEvents([{kind:'request',group:2,file:7},{kind:'finish',group:2,file:8},{kind:'finish',group:2,file:7}]).active,{'2':7}));
+test('250 defaults, NAT/relay limits',()=>{assert.equal(capacity(250,16,16).withinDefaults,true);assert.equal(capacity(250,17,16).withinDefaults,false);assert.equal(capacity(250,1,17).withinDefaults,false);assert.equal(capacity(250,4,1).measured,false);});

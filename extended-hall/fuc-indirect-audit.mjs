@@ -1,0 +1,1 @@
+import fs from 'node:fs';import{readElf}from'./fuc-cycle.mjs';import{decode}from'./fuc-gates.mjs';const read=readElf(fs.readFileSync(process.argv[2]));for(const site of [0x08864174,0x088de584]){console.log('site',site.toString(16));for(let p=site-36;p<=site+8;p+=4)console.log(p.toString(16),JSON.stringify(decode(read(p),p)));}
